@@ -1,11 +1,23 @@
+import {gazeParameters} from './engine.js'
 import {cast,lengths,perform} from './expressions.js'
+
+import {petalTuning} from './petal.js'
+
+// Match Live's project defaults until a character has saved tuning.
+function projectDefaults(fit){
+ if(fit?.petal)return petalTuning
+ if(fit?.reader)return {energy:.78,wind:.32,physics:1.08,breath:.55,tears:.68,flush:.64}
+ if(fit?.basket)return {energy:.88,wind:.36,physics:1.14,breath:.58,tears:.81,flush:.71}
+ if(fit?.motion?.some(z=>z[0]==='Left ear'))return {energy:.79,wind:.34,physics:1.06,breath:.65,tears:.78,flush:.72}
+ return {}
+}
 
 export function creatorPoses({get,prepare,save,changed}){
  const $=id=>document.getElementById(id)
  const ui=document.createElement('div')
  ui.id='poseStudio'
  ui.innerHTML=`<strong>Expression mesh</strong>
- <select id="creatorPose" aria-label="Expression mesh"><option value="">Original · edit anchors</option></select>
+ <select id="creatorPose" disabled aria-label="Expression mesh"><option value="">Original · edit anchors</option></select>
  <div id="poseTools" hidden>
  <div class="poseRow"><button id="previewPose">▶ Play</button><button id="basePose">Edit anchors</button></div>
  <label>Pose time <output id="posePercent">42%</output><input type="range" min="5" max="95" value="42" id="poseTime"></label>
@@ -22,7 +34,7 @@ export function creatorPoses({get,prepare,save,changed}){
  const overlay=document.createElement('canvas')
  overlay.id='poseOverlay';overlay.hidden=true;$('art').append(overlay)
  const ctx=overlay.getContext('2d')
- let edits={},prefs={},state={},playing=false,start=0,drag,dirty=false,history={},future={},target,verts=[],frame=0
+ let edits={},prefs={},overrides={},state={},playing=false,start=0,drag,dirty=false,history={},future={},target,verts=[],frame=0
  const name=()=>pick.value
  const pins=()=>edits[name()]||[]
  const stack=map=>map[name()]??=[]
@@ -117,45 +129,71 @@ export function creatorPoses({get,prepare,save,changed}){
  $('poseWire').onchange=repaint
  $('poseBrush').oninput=()=>{$('brushPercent').value=$('poseBrush').value+'%';repaint()}
  function choose(n){
-  pick.value=n;playing=false;drag=null;target=null;state={};verts=[]
+  pick.value=n;playing=!!n;start=performance.now();drag=null;target=null;state={};verts=[]
   overlay.hidden=$('poseTools').hidden=!n
   $('art').classList.toggle('poseActive',!!n)
+  for(const button of $('test').children)button.classList.toggle('active',button.textContent===n)
   if(n)prepare()
+  else {$('percent').value='100%';$('openness').value=100}
   update();repaint()
  }
  pick.onchange=()=>choose(name())
  const exit=()=>{if(name())choose('')}
  $('basePose').onclick=exit
- for(const id of ['parts','irisEdit','test','scrub','review','pairSteps','finishBox'])$(id)?.addEventListener('pointerdown',exit,true)
+ for(const id of ['parts','irisEdit','scrub','review','pairSteps','finishBox'])$(id)?.addEventListener('pointerdown',exit,true)
  function preview(t){
   if(!name())return false
   const {player,pkg}=get()
   const m=name(),seconds=prefs.emotionTime?.[m]||lengths[cast.indexOf(m)]
   const age=playing?((t-start)/1000)%seconds:seconds*$('poseTime').value/100
   if(playing){$('poseTime').value=Math.round(100*age/seconds);$('posePercent').value=$('poseTime').value+'%'}
-  const out={}
-  perform(out,{m,age,seconds,t,settings:prefs,rig:pkg.rig,state,energy:0,strength:prefs.comfort==='still'?0:prefs.comfort==='reduced'?.17:1,blink:()=>1,manualEyes:false,look:[0,0],testing:false})
+  const {tracking,fit}=get()
+  const comfort=fit?.comfort||prefs.comfort
+  const strength=comfort==='still'?0:(comfort==='reduced'||matchMedia('(prefers-reduced-motion: reduce)').matches) ? .17 : 1
+  const out={...gazeParameters(tracking),motionScale:strength*(fit?.petal?.10:.30),
+   shoulderGuard:prefs.pinShoulders||strength<1?1:prefs.shoulderGuard??.88}
+  if(pkg.rig.mapleBreath)out.mapleGain=Math.min(1.3,(prefs.breath??1)/.78)*strength
+  const tail=pkg.rig.tsZones.find(z=>z.name==='Tail')
+  if(pkg.assets?.['petalTail.png']&&tail?.power&&tail.enabled!==0&&(tail.placed||tail.tuned)){
+   const unit=1230/pkg.rig.image.width
+   Object.assign(out,{layerTail:1,customTail:tail.placed||0,tailX:tail.cx*unit,tailY:tail.cy*unit,tailW:tail.rx*unit,tailH:tail.ry*unit})
+  }
+  player.setSwayGain(strength*.52*prefs.physics*(1+(prefs.wind??.5)*.28))
+  perform(out,{m,age,seconds,t,settings:prefs,rig:pkg.rig,state,energy:0,strength,blink:()=>1,manualEyes:false,look:[0,0],testing:false})
   out.meshPins=pins()
   if(!playing)out.poseMix=1
+  const open=Math.round(100*Math.min(1,(out.eyeLOpen+out.eyeROpen)/2))
+  $('percent').value=open+'%';$('openness').value=open
   player.setParameters(out)
   return true
  }
- return {preview,repaint,exit,
+ return {preview,repaint,exit,choose,
   reset(draft){
    exit();history={};future={};dirty=false
    const key='ts.poses.v1.ts.mesh.project.'+draft?.id
    let saved={}
    if(draft?.id&&!(draft.live&&new URLSearchParams(location.search).has('fromLive')))try{saved=JSON.parse(localStorage.getItem(key)||'{}')}catch{}
-   prefs={energy:1,lips:true,physics:1,tears:1,flush:1,...draft?.live,...saved}
+   overrides={...draft?.live}
+   if(draft?.id)try{Object.assign(overrides,JSON.parse(localStorage.getItem('ts.mesh.project.'+draft.id)||'{}'))}catch{}
+   if(draft?.live&&new URLSearchParams(location.search).has('fromLive'))Object.assign(overrides,draft.live)
+   else Object.assign(overrides,saved)
+   prefs={...overrides}
    edits=structuredClone(prefs.meshEdits??draft?.settings?.meshEdits??{})
    pick.disabled=true
   },
-  ready(pack,draft){
+  // The renderer caches vertex weights at construction time.
+  bindZones(pack,draft,motion,scale=1){
    const size=draft?.liveSize
    if(size&&prefs.zones){
     const sx=pack.rig.image.width/size.width,sy=pack.rig.image.height/size.height
     pack.rig.tsZones=prefs.zones.map(z=>({...z,cx:z.cx*sx,cy:z.cy*sy,rx:z.rx*sx,ry:z.ry*sy,dx:z.dx*sx,dy:z.dy*sy}))
-   }else if(!pack.rig.tsZones)pack.rig.tsZones=(pack.manifest.motion||[]).map(([name,cx,cy,rx,ry,dx,dy])=>({name,cx,cy,rx,ry,dx,dy,power:1}))
+   }else if(pack.manifest?.motion||motion){
+    pack.rig.tsZones=(pack.manifest?.motion||motion).map(([name,x,y,w,h,u,v])=>
+     ({name,cx:x*scale,cy:y*scale,rx:w*scale,ry:h*scale,dx:u*scale,dy:v*scale,power:1}))
+   }else pack.rig.tsZones??=[]
+  },
+  ready(){
+   prefs={energy:1,lips:true,physics:1,tears:1,flush:1,pinShoulders:true,...projectDefaults(get().fit),...overrides}
    pick.disabled=false;target=null;repaint()
   },
   get edits(){return edits},

@@ -1,4 +1,5 @@
 import {baseline,editRig} from './preserve-rig.js'
+import {cast} from './expressions.js'
 import {creatorPoses} from './creator-poses.js'
 import {defaults,poses} from './lid-studio.js'
 import {scanIris,irisFactor,gazePanel,gazeLimits,gazeParameters,gazeResponse,gazeAxis} from './engine.js'
@@ -416,6 +417,7 @@ function requestPreview(){
    const scale=Math.min(1,Math.max(48/d,510/Math.max(src.canvas.width,src.canvas.height)))
    const pack=await forge(src,{...obj,points:structuredClone(obj.points),fit:structuredClone(obj.fit)},scale,true)
    if(n!==version||!valid||loading||obj!==owner)return
+   poseStudio.bindZones(pack,liveSource,obj.fit.motion,scale)
    const next=await createMeshAvatar(actor,{...pack,manual:true,preserveMouthForm:true})
    if(n!==version||!valid||loading||owner!==obj){next.destroy();return}
    install(next,pack)
@@ -429,9 +431,9 @@ function install(next,pack){
  clearFit()
  player?.destroy();pkg?.release()
  player=next;pkg=pack
- poseStudio.ready(pack,liveSource)
+ poseStudio.ready()
  player.setAutoMotion(false);player.setAutoIdle(false);camera()
- player.setExpression(({Smile:'smile',Shy:'shy',Angry:'angry',Sad:'sad'})[mode]||'neutral')
+ player.setExpression('neutral')
  pose(performance.now());player.advance(0)
  $('empty').hidden=true
 }
@@ -522,7 +524,7 @@ async function build(){
   }while(true)
   const pack=await openAvatar(next)
   if(n!==version){pack.release();return}
-  if((snapshot.fit.petal||snapshot.fit.maple||snapshot.fit.honey)&&pack.manifest.motion)pack.rig.tsZones=pack.manifest.motion.map(([name,cx,cy,rx,ry,dx,dy])=>({name,cx,cy,rx,ry,dx,dy,power:1}))
+  poseStudio.bindZones(pack,liveSource)
   const full=await loadMeshAvatar(actor,pack,{manual:true,preserveMouthForm:true})
   if(n!==version){full.destroy();pack.release();return}
   install(full,pack);phase(obj.info.includes('Manual')?'Review face':'Ready',obj.info.includes('Manual'));blob=next
@@ -791,7 +793,21 @@ async function store(open){
 }
 $('save').onclick=()=>store(false);$('finish').onclick=()=>store(true)
 library().catch(()=>status('Allow local site storage to save characters.'))
-for(const b of $('test').children)b.onclick=()=>{if(check)finishCheck();release();mode=b.textContent;start=performance.now();player?.setExpression(({Smile:'smile',Shy:'shy',Angry:'angry',Sad:'sad'})[mode]||'neutral');for(const el of $('test').children)el.classList.toggle('active',el===b)}
+for(const label of ['Blink','Talk',...cast,'Wink','Idle']){
+ const button=document.createElement('button')
+ button.textContent=label
+ $('test').append(button)
+ button.onclick=()=>{
+  if(cast.includes(label)){
+   if(!$('creatorPose').disabled)poseStudio.choose(label)
+   return
+  }
+  poseStudio.exit()
+  if(check)finishCheck()
+  release();mode=label;start=performance.now();player?.setExpression('neutral')
+  for(const el of $('test').children)el.classList.toggle('active',el===button)
+ }
+}
 let frameTime,gaze=0,up=0,headX=0,headY=0
 let gazeTime=-Infinity
 actor.onpointermove=e=>{gazeTime=performance.now();gaze=gazeAxis(e.offsetX,irisOrigin[0],actor.clientWidth);up=gazeAxis(e.offsetY,irisOrigin[1],actor.clientHeight)}
@@ -846,7 +862,7 @@ function pose(t){
  if(editingIris&&held!==null&&eyePanel.test){[headX,headY]=eyePanel.test}
  else{headX+=((eyePanel.test?.[0]??aim(gaze))-headX)*gain;headY+=((eyePanel.test?.[1]??aim(-up,true))-headY)*gain}
  player.setSwayGain(.46*strength)
- player.setParameters({mapleGain:strength,heat:obj.fit.maple?0:mode==='Angry'?.98:0,blush:obj.fit.maple?0:mode==='Angry'?.73:mode==='Shy'?.56:0,wet:mode==='Sad'?.78:0,...(obj.fit.petal?{plumeRig:1,tailPhase:t*.00155,tailWave:.11*strength,tailRest:-.03*strength,zone0:.06*strength*Math.sin(t*.002),zone1:.05*strength*Math.sin(t*.002-.6)}:{}), ...(obj.fit.honey?{zone0:.25*strength*Math.pow(Math.max(0,Math.cos(t*.002)),20),zone1:.25*strength*Math.pow(Math.max(0,Math.cos(t*.002-.3)),20),zone2:.15*strength*Math.sin(t*.0014)}:{}),motionScale:obj.fit.gift||obj.fit.honey?0:.30*strength,shoulderGuard:1,eyeLOpen:eyes,eyeROpen:mode==="Wink"&&held===null?0:eyes,mouthOpen:fitMouth?.86:mode==='Talk'?.46+.44*Math.sin(age*11):0,mouthForm:fitMouth?0:Math.sin(age*4),angleX:0,angleY:0,angleZ:mode==='Shy'&&!obj.fit.gift&&!obj.fit.honey?-2.1*strength*Math.min(1,age*3):0,gazeX:iris&&!eyePanel.test?.88:headX,gazeY:iris&&!eyePanel.test?.18:headY,...gazeParameters(tracking),browY:key==="brow"?.65:0,eyeLift:.8,breath:obj.fit.honey?0:strength*(.105+.068*Math.sin(t*.0014))})
+ player.setParameters({mapleGain:strength,heat:0,blush:0,wet:0,...(obj.fit.petal?{plumeRig:1,tailPhase:t*.00155,tailWave:.11*strength,tailRest:-.03*strength,zone0:.06*strength*Math.sin(t*.002),zone1:.05*strength*Math.sin(t*.002-.6)}:{}), ...(obj.fit.honey?{zone0:.25*strength*Math.pow(Math.max(0,Math.cos(t*.002)),20),zone1:.25*strength*Math.pow(Math.max(0,Math.cos(t*.002-.3)),20),zone2:.15*strength*Math.sin(t*.0014)}:{}),motionScale:obj.fit.gift||obj.fit.honey?0:.30*strength,shoulderGuard:1,eyeLOpen:eyes,eyeROpen:mode==="Wink"&&held===null?0:eyes,mouthOpen:fitMouth?.86:mode==='Talk'?.46+.44*Math.sin(age*11):0,mouthForm:fitMouth?0:Math.sin(age*4),angleX:0,angleY:0,angleZ:0,gazeX:iris&&!eyePanel.test?.88:headX,gazeY:iris&&!eyePanel.test?.18:headY,...gazeParameters(tracking),browY:key==="brow"?.65:0,eyeLift:.8,breath:obj.fit.honey?0:strength*(.105+.068*Math.sin(t*.0014))})
 }
 requestAnimationFrame(frame)
 let side=0,brush='cover',stroke=null,eyeFrame=0,viewBox,aiLayer
@@ -996,7 +1012,7 @@ view.onpointermove=e=>{if(stroke===e.pointerId)dab(e)}
 view.onlostpointercapture=()=>{stroke=null}
 
 const poseStudio=creatorPoses({
- get:()=>({player,pkg,src,transform}),
+ get:()=>({player,pkg,src,transform,tracking,fit:obj?.fit}),
  prepare(){
   if(check)finishCheck()
   release();selectPart(-1);mode='Idle';player?.setExpression('neutral')
