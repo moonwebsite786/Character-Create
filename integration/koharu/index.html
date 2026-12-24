@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#15121b">
+<title>Koharu · Tsukinagi</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="style.css">
+<script type="module" src="avatar.js"></script>
+</head>
+<body>
+<main class="studio">
+  <header class="top">
+    <div class="brand"><span class="moon" aria-hidden="true"></span>Tsukinagi</div>
+    <span class="top-detail">Avatar demo</span>
+  </header>
+  <aside class="panel">
+    <section class="intro" aria-labelledby="title">
+      <div class="identity"><span class="identity-dot"></span><span>月凪の案内人</span></div>
+      <h1 id="title">Koharu<span>.</span></h1>
+      <p>Move your pointer across the portrait or touch it to catch Koharu’s gaze.</p>
+    </section>
+    <section class="voice" aria-labelledby="voice-title">
+      <div class="section-label">
+        <h2 id="voice-title">Voice preview</h2>
+        <span lang="ja">日本語</span>
+      </div>
+      <blockquote>
+        <p lang="ja">おかえりなさい。こうしてまたお話できて、うれしいです。今日はどんな一日でしたか？</p>
+        <span>“Welcome back. I’m happy we can talk again. How was your day?”</span>
+      </blockquote>
+      <button id="voice" class="play" type="button" disabled><span class="play-symbol" aria-hidden="true"></span><span id="voice-label">Play Koharu’s voice</span><span class="wave" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span></button>
+      <p id="voice-status" class="sr-only" role="status"></p>
+      <audio id="speech" preload="auto" src="voice.mp3"></audio>
+    </section>
+    <section class="wardrobe" aria-labelledby="wardrobe-title">
+      <div class="section-label"><h2 id="wardrobe-title">Wardrobe</h2></div>
+      <div class="outfits">
+        <button type="button" class="outfit" data-outfit="0" aria-pressed="true" disabled><span class="swatch midnight"></span>Midnight</button>
+        <button type="button" class="outfit" data-outfit="1" aria-pressed="false" disabled><span class="swatch rose"></span>Rose</button>
+        <button type="button" class="outfit" data-outfit="2" aria-pressed="false" disabled><span class="swatch jade"></span>Jade</button>
+      </div>
+    </section>
+  </aside>
+  <section class="portrait" id="portrait" aria-label="Interactive Koharu portrait">
+    <img class="poster" src="koharu.webp" alt="">
+    <canvas id="avatar" role="img" aria-label="Koharu, a brown-haired fantasy character with fox ears in a lace dress"></canvas>
+    <div class="portrait-wash" aria-hidden="true"></div>
+    <div class="portrait-footer"><span>小春</span><span id="scene-status" role="status"><i></i><b>Loading avatar</b></span></div>
+  </section>
+</main>
+</body>
+</html>

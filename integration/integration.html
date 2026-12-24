@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
+<title>Koharu · Chat integration example</title>
+<style>
+  body { margin: 0; color: #f9e8de; background: #16111b; font: 16px system-ui, sans-serif; }
+  main { min-height: 100dvh; display: grid; grid-template-columns: 1fr minmax(340px, 52%); }
+  .chat { align-self: center; padding: clamp(24px, 7vw, 92px); }
+  p { color: #ddd0dc; line-height: 1.55; }
+  button { color: #251820; background: #f0b6a9; border: 0; border-radius: 8px; padding: 12px 18px; font: inherit; cursor: pointer; }
+  iframe { display: block; width: 100%; height: 100dvh; border: 0; }
+  @media (max-width: 700px) { main { display: flex; flex-direction: column-reverse; } iframe { height: 63dvh; } }
+</style>
+</head>
+<body>
+<main>
+  <section class="chat">
+    <h1>Chat reply playback</h1>
+    <p lang="ja">おかえりなさい。こうしてまたお話できて、うれしいです。今日はどんな一日でしたか？</p>
+    <button id="play-reply" type="button">Play this reply</button>
+    <p id="status" role="status"></p>
+    <!-- This represents Tsukinagi's existing reply audio element. -->
+    <audio id="reply-audio" preload="none"></audio>
+  </section>
+  <iframe id="koharu-avatar" src="./koharu/embed.html" title="Koharu live avatar"></iframe>
+</main>
+
+<script type="module">
+  import { connectKoharu } from './koharu/koharu-bridge.js'
+
+  const avatar = connectKoharu(document.querySelector('#koharu-avatar'))
+  const replyAudio = document.querySelector('#reply-audio')
+  const playButton = document.querySelector('#play-reply')
+  const status = document.querySelector('#status')
+
+  async function playReplyVoice(ttsUrl) {
+    replyAudio.src = ttsUrl
+    // Attach and start playback from the same user gesture.
+    const lipSync = avatar.attachAudio(replyAudio).catch((error) => {
+      console.warn('Koharu lip sync:', error.message)
+    })
+    await Promise.all([lipSync, replyAudio.play()])
+  }
+
+  playButton.addEventListener('click', async () => {
+    if (!replyAudio.paused) {
+      replyAudio.pause()
+      return
+    }
+    try {
+      status.textContent = ''
+      // Replace this bundled sample URL with the current chat reply's TTS URL.
+      await playReplyVoice('./koharu/voice.mp3')
+    } catch (error) {
+      status.textContent = error.message
+    }
+  })
+
+  for (const event of ['play', 'pause', 'ended']) {
+    replyAudio.addEventListener(event, () => {
+      playButton.textContent = replyAudio.paused ? 'Play this reply' : 'Stop reply'
+    })
+  }
+</script>
+</body>
+</html>

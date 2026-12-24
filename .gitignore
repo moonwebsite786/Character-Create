@@ -1,0 +1,49 @@
+# Dependencies
+node_modules/
+
+# Environment variables & secrets
+.env
+.env.*
+*.env*
+
+# Build & deployment outputs
+dist/
+build/
+.next/
+.vercel/
+out/
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+env/
+
+# Large local models & preview artifacts
+preview/*.gguf
+preview/*.bin
+preview/*.onnx
+preview/*.zip
+preview/vosk-*/
+preview/libs/
+preview/__pycache__/
+preview/vocab.json
+preview/*.partial
+
+# Logs
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# OS & Editor files
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/
+*.swp
+*.swo

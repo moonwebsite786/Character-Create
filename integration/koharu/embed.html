@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Koharu live avatar</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="style.css">
+  <script type="module" src="avatar.js"></script>
+</head>
+<body class="embedded">
+  <section class="portrait" id="portrait" aria-label="Interactive Koharu portrait">
+    <img class="poster" src="koharu.webp" alt="">
+    <canvas id="avatar" role="img" aria-label="Koharu, a brown-haired fantasy character with fox ears in a lace dress"></canvas>
+    <div class="portrait-wash" aria-hidden="true"></div>
+    <div class="embed-controls">
+      <div class="outfits" role="group" aria-label="Koharu’s wardrobe">
+        <button type="button" class="outfit" data-outfit="0" aria-pressed="true" disabled><span class="swatch midnight"></span>Midnight</button>
+        <button type="button" class="outfit" data-outfit="1" aria-pressed="false" disabled><span class="swatch rose"></span>Rose</button>
+        <button type="button" class="outfit" data-outfit="2" aria-pressed="false" disabled><span class="swatch jade"></span>Jade</button>
+      </div>
+      <span id="scene-status" class="sr-only" role="status"><b>Loading avatar</b></span>
+    </div>
+  </section>
+</body>
+</html>

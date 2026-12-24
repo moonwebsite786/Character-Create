@@ -1,0 +1,15 @@
+Tsukinagi Studio | Maple | Ten expressions
+
+Extract the entire archive. From the directory containing this file run
+python -m http.server 3000 --directory public
+
+Open Chrome with WebGL2 enabled.
+Demo    http://localhost:3000/studio/mesh/maple.html
+Editor  http://localhost:3000/studio/mesh/?example=maple&expressions=1
+Create  http://localhost:3000/studio/mesh/create.html
+
+Use Play all 10 for the guided performance. Edit poses opens Expression studio.
+Save tuning stores browser preferences. Export character saves the character ZIP.
+For chatbot integration see ag-kit/START-HERE.md. Replace the entire shared player directory with ag-kit/public/ts-mesh so the expression module is deployed too.
+Upload public/studio/mesh/Maple-Chatbot.zip to a compatible admin panel.
+The static server runs the local editor and demo. Optional cloud features require the API setup and environment variables described in README.md.

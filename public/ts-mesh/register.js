@@ -1,0 +1,1 @@
+import {mountAvatar} from './universal.js';window.TsukinagiMesh={mountAvatar};window.dispatchEvent(new Event('ts-mesh-ready'))
