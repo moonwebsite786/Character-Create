@@ -1,5 +1,5 @@
 <!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="icon" href="data:,"><title>Mesh Creator · Tsukinagi</title>
-<link rel="stylesheet" href="create.css?v=fresh3"><script type="module" src="create.js?v=fresh3"></script>
+<link rel="stylesheet" href="create.css?v=fresh3"><script type="module" src="creator-entry.js"></script>
 <header><a href="./">☾　Tsukinagi</a><strong>Mesh Creator</strong><button id="undo" disabled>↶ Undo</button><button id="redo" disabled>↷ Redo</button><a href="../">Classic Studio</a><button id="upload">＋ Upload portrait</button><input hidden type="file" id="file" accept="image/png,image/jpeg,image/webp"><button class="primary" id="finish" disabled>Open in Mesh Live</button></header>
 <div class="scanbar"><label>Portrait fitting <select id="detection"><option value="gift">Stella · two gifts</option><option value="smart" selected>Smart fit</option><option value="sunlit">Sunlit Mini</option><option value="fresh">Fresh scan</option><option value="lite">Lightweight</option></select></label>
 <span id="scanNote">Uses saved fits first. New anime faces are measured locally.</span><a href="petal.html">Petal · blink demo ↗</a><a href="autofit.html">View motion tests</a></div>
@@ -31,6 +31,7 @@
 <details id="pairBox" open hidden>
 <summary>Paired blink · optional</summary>
 <p id="pairStatus" role="status"></p>
+<label id="refreshRigRow" hidden><input id="refreshRig" type="checkbox"> Replace both eyelids with newly generated lids</label>
 <input hidden id="pairFile" type="file" accept="image/png,image/webp,image/jpeg">
 <button id="pairChoose">＋ Closed eyes</button>
 <div id="pairSettings" hidden>

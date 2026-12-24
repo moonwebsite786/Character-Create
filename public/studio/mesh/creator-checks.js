@@ -49,7 +49,7 @@ export async function checkedExport(blob,obj,background=true){
   if(!files['built/sprites/'+key+'.png'])throw Error('Motion texture missing. Rebuild the portrait.')
  }
  const settings={name:obj.name||'Portrait',created:true,custom:false,comfort:'calm',interactive:true,follow:true,pageFollow:true,eyesOnly:true,blink:true,lips:true,physics:.94,wind:.28,breath:.56,energy:.78,gain:1.04,zoom:1.01,shoulderGuard:1,pinShoulders:true,accents:false,indicator:true,tears:.68,flush:.64,scene:background?'Twilight':'Clear',weather:'Off',personality:'Friendly',hasRoom:background,bundled:true,hasVoice:false,autoplay:false,tapLoop:false}
- Object.assign(settings,tuning(fit),obj.tracking)
+ Object.assign(settings,tuning(fit),obj.tracking,obj.poseSettings)
  if(info.motion)settings.zones=info.motion.map(([name,cx,cy,rx,ry,dx,dy])=>({name,cx,cy,rx,ry,dx,dy,power:1}))
  const entries=[['manifest.json',JSON.stringify({format:'tsukinagi.mesh.v1',settings})],['avatar.mavatar',bytes]]
  if(background){

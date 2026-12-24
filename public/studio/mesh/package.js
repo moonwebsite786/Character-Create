@@ -21,7 +21,7 @@ export async function readCharacter(input){
   if(text.decode(bin.subarray(pos+30,off))!==name||len>max||!len||off+len>bin.length)fail('Unexpected file or size. Expected '+name)
   const bytes=bin.subarray(off,off+len);files.push([name,bytes]);pos=off+len;return bytes
  }
- const manifest=JSON.parse(text.decode(entry('manifest.json',32768)))
+ const manifest=JSON.parse(text.decode(entry('manifest.json',196608)))
  if(manifest?.format!==format)fail('Unsupported character format')
  const a=manifest.settings
  if(!a||typeof a.name!=='string'||a.name.length>160)fail('Invalid character metadata')
@@ -39,6 +39,28 @@ export async function readCharacter(input){
   for(const name of ['At Rest','Happy','Overjoyed','Sad','Sulking','Shy','Surprised','Seeking Affection','Thinking','Gentle Concern']){
    const v=a[key][name]
    if(Number.isFinite(v)&&v>=(key==='emotionTime'?1:0)&&v<=(key==='emotionTime'?9:1.25))cfg[key][name]=v
+  }
+ }
+ if(a.meshEdits){
+  cfg.meshEdits={}
+  for(const name of ['At Rest','Happy','Overjoyed','Sad','Sulking','Shy','Surprised','Seeking Affection','Thinking','Gentle Concern']){
+   const pins=a.meshEdits[name]
+   if(!pins)continue
+   if(!Array.isArray(pins)||pins.length>256||pins.some(p=>!Array.isArray(p)||p.length!==5||!p.every(Number.isFinite)||p[0]<0||p[0]>1||p[1]<0||p[1]>1||Math.abs(p[2])>.5||Math.abs(p[3])>.5||p[4]<=0||p[4]>.5))fail('Invalid mesh points')
+   cfg.meshEdits[name]=pins
+  }
+ }
+ if(a.poseControls){
+  cfg.poseControls={}
+  const bounds={open:[-.9,.45],lidL:[-1,.5],lidR:[-1,.5],blink:[0,1],ease:[.4,2],roll:[-20,20],nod:[-20,20],turn:[-20,20],left:[-2,2],right:[-2,2],LeftPulse:[0,1],RightPulse:[0,1],speed:[.2,3],swing:[0,2],wag:[0,1.5]}
+  for(const k of ['x','y','lift','brow','jaw','form','pout','puff','heat','wet','offset','drop'])bounds[k]=[-1,1]
+  for(const name of ['At Rest','Happy','Overjoyed','Sad','Sulking','Shy','Surprised','Seeking Affection','Thinking','Gentle Concern']){
+   const pose=a.poseControls[name]
+   if(!pose)continue
+   const clean=cfg.poseControls[name]={}
+   for(const [k,[lo,hi]] of Object.entries(bounds)){
+    if(Number.isFinite(pose[k])&&pose[k]>=lo&&pose[k]<=hi)clean[k]=pose[k]
+   }
   }
  }
  if(!cfg.hasRoom)cfg.scene='Clear'

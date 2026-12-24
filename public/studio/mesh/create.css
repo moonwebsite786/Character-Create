@@ -120,3 +120,14 @@ main.irisOpen section h2 button{font-size:12px;padding:8px}
 #pairBox input[type=range]{width:100%}
 #pairBox details{margin-top:10px}
 #test{flex-wrap:wrap}
+#poseStudio{background:#282236;border:1px solid #56496b;border-radius:13px;padding:13px;margin:0 0 14px}
+#poseStudio strong{font-size:15px}
+#poseStudio select,#poseStudio input,#savePins{width:100%;margin:9px 0 0}
+#poseStudio label{display:block;margin-top:12px}
+#poseStudio output{float:right;color:#d2b0ff}
+#poseStudio .poseRow{display:flex;gap:5px;margin:10px 0}
+#poseStudio button{flex:1;padding:8px;font-size:12px}
+#pinInfo{color:#9ee7d5}
+#poseOverlay{position:absolute;inset:0;z-index:5;width:100%;height:100%;cursor:crosshair;touch-action:none}
+#poseOverlay[hidden],#art.poseActive #pins{visibility:hidden;pointer-events:none}
+#poseStudio #poseWire{width:auto;margin:0 4px 0 0}

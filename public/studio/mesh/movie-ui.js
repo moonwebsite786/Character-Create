@@ -54,7 +54,7 @@ export function installMovie(trigger,getRenderer,prepare=()=>{}){
  const chosen=()=>[...choices.querySelectorAll('input:checked')].map(i=>i.value)
  const order=()=>q('.cut').value==='short'?featured.filter(m=>all.includes(m)):chosen()
  function update(){
-  const list=order(),fps=Number(q('.rate').value),frames=timeline(list,fps).reduce((n,c)=>n+c.count,0)
+  const list=order(),fps=Number(q('.rate').value),frames=timeline(list,fps,renderer.timings).reduce((n,c)=>n+c.count,0)
   q('summary span').textContent=' · '+list.length+' / '+all.length
   q('.estimate').textContent=list.length+' moves　 ·　'+(frames/fps).toFixed(1)+' sec　 ·　H.264 MP4'
   q('.render').disabled=!list.length

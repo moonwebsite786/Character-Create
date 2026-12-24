@@ -1,12 +1,12 @@
 import {Muxer,ArrayBufferTarget} from './mp4-muxer.mjs'
 const lengths={'Look up':2.9,Ponytail:2.4,Sad:4.6,Angry:3.5,Thinking:3.8,Curious:2.45,Confused:2.9,Happy:2.45,Excited:2.2,Shy:3.4,Laughing:2.65,Relieved:3,Surprised:2,Sleepy:3.65,Wink:1.35,Listening:2,Reading:2.45,Blink:1.15,Lips:2.75}
-export function timeline(list,fps){return list.map(name=>({name,count:Math.round((lengths[name]||1.95)*fps)}))}
+export function timeline(list,fps,timings){return list.map(name=>({name,count:Math.round((timings?.[name]||lengths[name]||1.95)*fps)}))}
 export async function encode(opts,progress,abort,draw){
  const {size:s,fps,list}=opts
  if(!window.VideoEncoder||!window.VideoFrame)throw Error('Use current desktop Chrome or Edge over HTTPS for H.264 video.')
  const config={codec:'avc1.420028',width:s,height:s,bitrate:s===1080?11500000:6200000,framerate:fps,avc:{format:'avc'},latencyMode:'realtime'}
  if(!(await VideoEncoder.isConfigSupported(config)).supported)throw Error('H.264 encoding unavailable. Try Chrome or Edge with hardware acceleration.')
- const cue=opts.schedule??timeline(list,fps),total=cue.reduce((n,i)=>n+i.count,0)
+ const cue=opts.schedule??timeline(list,fps,opts.timings),total=cue.reduce((n,i)=>n+i.count,0)
  if(!total)throw Error('Choose at least one move.')
  const mux=new Muxer({...(opts.music?{audio:{codec:'aac',sampleRate:48000,numberOfChannels:2}}:{}),target:new ArrayBufferTarget(),video:{codec:'avc',width:s,height:s,frameRate:fps},fastStart:'in-memory'})
  if(opts.music){

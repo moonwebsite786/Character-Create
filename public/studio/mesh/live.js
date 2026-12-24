@@ -28,7 +28,7 @@ if(cfg.hasRoom!==false){
  $('room').style.setProperty('--room','url("'+room+'")')
  if(packet?.room)window.addEventListener('pagehide',()=>URL.revokeObjectURL(room),{once:true})
 }
-const defaults={comfort:"calm",shoulderGuard:.88,eyesOnly:true,pinShoulders:false,accents:true,indicator:true,tears:1,flush:1,follow:true,blink:true,lips:true,interactive:true,physics:1,breath:1,wind:.5,gain:1.15,energy:1,light:0,scene:'Twilight',weather:'Stars',personality:'Friendly',disabledMoves:[],skip:[],bond:0,zoom:1,x:0,y:0}
+const defaults={softExpressions:true,comfort:"calm",shoulderGuard:.88,eyesOnly:true,pinShoulders:false,accents:true,indicator:true,tears:1,flush:1,follow:true,blink:true,lips:true,interactive:true,physics:1,breath:1,wind:.5,gain:1.15,energy:1,light:0,scene:'Twilight',weather:'Stars',personality:'Friendly',disabledMoves:[],skip:[],bond:0,zoom:1,x:0,y:0}
 const settings={...defaults,...cfg},zones=[['Left ear',436,112,133,144,-22,12],['Right ear',977,110,128,145,22,12],['Tail',118,543,160,198,19,-30],['Bell',780,750,34,40,7,0],['Left hand',693,701,58,68,-5,-10],['Right hand',868,675,52,56,5,-10],['Left bow',345,413,99,122,-8,7],['Right bow',1069,441,95,107,9,8]]
 let honeyScene=false,isPetal=false
 let reviewLids=null,reviewPaused=false
@@ -93,6 +93,11 @@ if(draftRow?.settings?.fit){
  settings.shoulderGuard=1
 }
 let customBackground=draftRow?.settings?.background||packet?.room||null,backgroundUrl='room.webp'
+if(draftRow?.settings?.meshEdits)settings.meshEdits=draftRow.settings.meshEdits
+if(draftRow?.live){
+ Object.assign(settings,draftRow.live)
+ try{Object.assign(settings,JSON.parse(localStorage.getItem(tuningKey)||'{}'))}catch{}
+}
 if(draftRow?.settings?.tracking)Object.assign(settings,draftRow.settings.tracking)
 if(draftRow?.settings?.room===false)settings.scene='Clear'
 else if(draftRow?.settings?.room&&settings.scene==='Clear')settings.scene='Twilight'
@@ -379,8 +384,73 @@ function zoneControls(){
   btn(more.id,'Remove',()=>{list.splice(list.indexOf(z),1);refresh()})
  }
 }
-async function load(data,custom,created=false){
+let profileId='',meshSession=null
+if(local){
+ const edit=document.createElement('button')
+ edit.id='editCurrentMesh';edit.textContent='Edit Current Mesh'
+ $('creator').before(edit)
+ edit.onclick=async()=>{
+  if(!player||meshSession||filmTime!==null||edit.disabled)return
+  edit.disabled=true;edit.textContent='Opening Creator…'
+  try{
+   const source=importedRig||project?null:mapleEdit?'maple-open':petal?'petal':mirei?'mirei':roselle?'roselle':yuzu?'yuzu':amber?'amber':momo?'momo':'chibi'
+   const tracking=Object.fromEntries([...Object.keys(gazeLimits),'follow','pageFollow'].map(k=>[k,settings[k]]))
+   await (await import('./roundtrip.js')).openCurrent({row:importedRig?null:draftRow,source,settings:{...settings,...eyeInspection},pkg,bytes,room:customBackground,tracking})
+  }catch(e){notify('Could not open Mesh Creator. '+e.message)}
+  finally{edit.disabled=false;edit.textContent='Edit Current Mesh'}
+ }
+ const sculpt=document.createElement('button')
+ sculpt.textContent='Edit expression points';sculpt.id='editPoints'
+ $('perform').prepend(sculpt)
+ sculpt.onclick=async()=>{
+  if(!player||meshSession||filmTime!==null)return
+  const {startSculpt}=await import('./sculpt.js')
+  const original={zoom:settings.zoom,x:settings.x,y:settings.y,follow:settings.follow,interactive:settings.interactive,softExpressions:settings.softExpressions}
+  const name=cast.includes(nowMood)?nowMood:$('scoreName').value
+  run(false);$('clear').click()
+  Object.assign(settings,{follow:false,interactive:false,softExpressions:true})
+  const draft=structuredClone(settings.meshEdits||{})
+  meshSession={draft,name,hold:true,phase:.42}
+  const select=n=>{
+   meshSession.name=n
+   react(n,settings.emotionTime[n]*1000)
+  }
+  select(name)
+  player.filmMode(true)
+  startSculpt({session:meshSession,cast,select,canvas,mesh:()=>player.controlMesh(),image:pkg.rig.image,
+   view:()=>({scale,ox,oy}),settings,camera,
+   finish(save){
+    const n=meshSession.name
+    if(save){
+     const data={...settings,...original,softExpressions:true,meshEdits:draft,zones:pkg.rig.tsZones}
+     try{
+      localStorage.setItem('ts.poses.v1.'+profileId,JSON.stringify({emotionMix:data.emotionMix,emotionTime:data.emotionTime,poseControls:data.poseControls,softExpressions:true,meshEdits:draft}))
+     }catch{return false}
+     settings.meshEdits=draft
+    }
+    meshSession=null;player.filmMode(false)
+    Object.assign(settings,original)
+    camera()
+    if(save){
+     settings.softExpressions=true
+     $('scoreName').value=n;$('scoreName').onchange();$('storePoses').click()
+     notify('Mesh saved · '+n)
+    }else react('Neutral')
+    return true
+   }})
+ }
+}
+async function load(data,custom,created=false,source=null){
+
  const next=await openAvatar(data)
+ if(local){
+  if(source){
+   for(const field of ['emotionMix','emotionTime','poseControls','meshEdits'])settings[field]=structuredClone(source[field]??{})
+   settings.softExpressions=source.softExpressions??true
+  }
+  if(!importedRig)profileId=tuningKey
+  else if(source)profileId=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',data)),x=>x.toString(16).padStart(2,'0')).join('')
+ }
  if(!created&&!custom&&next.manifest.motion){created=true;delete settings.zones}
  pkg?.release();pkg=next;bytes=data
  honeyScene=pkg.manifest.name==="Honey"&&pkg.manifest.motion?.[2]?.[0]==="Tail"
@@ -394,28 +464,103 @@ async function load(data,custom,created=false){
  pkg.rig.tsZones=custom?(settings.zones||zones.map(([name,cx,cy,rx,ry,dx,dy])=>({name,cx,cy,rx,ry,dx,dy,power:1}))):created?(settings.zones||pkg.manifest.motion?.map(([name,cx,cy,rx,ry,dx,dy])=>({name,cx,cy,rx,ry,dx,dy,power:1}))||optional):[]
  springs.length=0;dragPart=null;originalParts.clear()
  for(const z of pkg.rig.tsZones)if(partNames.includes(z.name))originalParts.set(z.name,{...z})
- settings.name=custom?'Koharu':pkg.manifest.name||'Avatar'
+ settings.name=(!importedRig&&draftRow?.name)||pkg.manifest.name||settings.name||'Avatar'
+ if(custom&&!importedRig&&!project)settings.name=cfg.name||settings.name
  $('name').textContent=settings.name
  if(!$('parts')){const parts=document.createElement('div');parts.id='parts';$('tune').prepend(parts)}
  const panel=$('expressionEditor')||document.createElement('details')
- panel.id='expressionEditor';panel.innerHTML='<summary>Expression studio</summary><p>Choose a pose to test. Timing and intensity travel with the chatbot ZIP.</p><select aria-label="Expression" id="scoreName"></select><div id="scoreSliders"></div>'
+ panel.id='expressionEditor'
+ panel.innerHTML=`<summary>Expression studio</summary>
+ <div id="scoreBar"><select aria-label="Expression" id="scoreName"></select>
+ <div class="row"><button id="tryPose">Play</button><button id="allPoses">Play 10</button><button class="primary" id="storePoses">Save all</button></div>
+ <small role="status" id="scoreStatus"></small></div>
+ <div id="scoreSliders"></div><div class="row"><button id="restorePose">Reset pose</button><button id="undoScore">Undo edits</button></div>
+ <p>Sliders adjust the original animation. Save all keeps these ten poses in this browser. Export character to take them with you.</p>`
  $('tune').insertBefore(panel,$('parts'))
  const use=document.createElement('input');use.type='checkbox';use.checked=!!(settings.softExpressions||pkg.rig.mapleBreath);use.disabled=!!pkg.rig.mapleBreath
- const label=document.createElement('label');label.append(use,' Soft expressions');panel.insertBefore(label,$('scoreName'))
- use.onchange=()=>settings.softExpressions=use.checked
- settings.emotionMix??={};settings.emotionTime??={}
+ const label=document.createElement('label');label.append(use,' Soft expressions');panel.append(label)
+ const pick=$('scoreName'),status=$('scoreStatus')
+ const snapshot=()=>structuredClone({emotionMix:settings.emotionMix,emotionTime:settings.emotionTime,poseControls:settings.poseControls,meshEdits:settings.meshEdits,softExpressions:settings.softExpressions})
+ const key='ts.poses.v1.'+profileId
+ if(local&&profileId)try{
+  const saved=JSON.parse(localStorage.getItem(key))
+  if(saved)Object.assign(settings,saved)
+ }catch{}
+ settings.emotionMix??={};settings.emotionTime??={};settings.poseControls??={}
  for(const [i,name] of cast.entries()){
-  $('scoreName').add(new Option(name,name))
+  pick.add(new Option((i+1).toString().padStart(2,'0')+'   '+name,name))
   settings.emotionMix[name]??=1;settings.emotionTime[name]??=lengths[i]
+  settings.poseControls[name]??={}
  }
- const playScore=()=>{if(!use.checked){use.checked=true;use.onchange()}const n=$('scoreName').value;manual(n,settings.emotionTime[n]*1000)}
+ use.checked=!!(settings.softExpressions||pkg.rig.mapleBreath)
+ let checkpoint=snapshot()
+ const reportScore=text=>status.textContent=(pkg.manifest.name||settings.name)+' · '+text
+ reportScore('10 expressions')
+ use.onchange=()=>{settings.softExpressions=use.checked;reportScore('Unsaved changes')}
+ const playScore=()=>{
+  if(!use.checked){use.checked=true;use.onchange()}
+  if(!allowed(pick.value))return reportScore('Enable this move in Perform')
+  manual(pick.value,settings.emotionTime[pick.value]*1000)
+ }
+ $('tryPose').onclick=playScore
+ $('allPoses').onclick=()=>{
+  if(loop){run(false);return}
+  if(!use.checked){use.checked=true;use.onchange()}
+  let index=0
+  function next(){
+   if(index===cast.length){run(false);return}
+   pick.value=cast[index++];scoreUI();playScore()
+   loop=setTimeout(next,settings.emotionTime[pick.value]*1000+80)
+   $('allPoses').textContent='Stop'
+  }
+  next()
+ }
+ $('storePoses').onclick=()=>{
+  if(!profileId||!local)return reportScore('Use Export character to save')
+  try{
+   const copy=snapshot()
+   localStorage.setItem(key,JSON.stringify(copy));checkpoint=copy;reportScore('All 10 saved on this device')
+  }catch{reportScore('Storage unavailable. Export character instead.')}
+ }
+ $('restorePose').onclick=()=>{
+  const n=pick.value
+  settings.emotionMix[n]=1;settings.emotionTime[n]=lengths[cast.indexOf(n)];settings.poseControls[n]={}
+  scoreUI();playScore();reportScore('Pose reset · Save to keep')
+ }
+ $('undoScore').onclick=()=>{
+  Object.assign(settings,structuredClone(checkpoint));use.checked=!!settings.softExpressions
+  scoreUI();manual(pick.value,settings.emotionTime[pick.value]*1000);reportScore('Edits reverted')
+ }
+ const has=name=>pkg.rig.tsZones.some(z=>z.name===name&&z.enabled!==0&&z.power)
+ const groups=()=>[
+  ['Playback',['Intensity','mix',0,1.25],['Seconds','time',1,9],['Transition speed','ease',.4,2,1]],
+  ['Eyes & brows',['Openness','open',-.9,.45],['Left lid','lidL',-1,.5],['Right lid','lidR',-1,.5],['Gaze horizontal','x'],['Gaze vertical','y'],['Blink depth','blink',0,1,1],['Brow height','lift'],['Brow angle','brow']],
+  ['Mouth & cheeks',['Mouth opening','jaw'],['Mouth shape','form'],['Pout','pout'],['Puffed cheeks','puff'],['Blush','heat'],['Tears','wet']],
+  ['Head',['Tilt','roll',-20,20],['Nod','nod',-20,20],['Turn','turn',-20,20]],
+  ['Ears',...['Left','Right'].flatMap(side=>has(side+' ear')?[[side+' fold',side.toLowerCase(),-2,2],[side+' twitch',side+'Pulse',0,1]]:[])],
+  ['Tail',...(has('Tail')?[['Swing','swing',0,2,1],['Wag','wag',0,1.5],['Speed','speed',.2,3,1],['Direction','offset'],['Lower tail','drop']]:[])]
+ ]
  function scoreUI(){
-  const name=$('scoreName').value;$('scoreSliders').replaceChildren()
-  range('scoreSliders','Intensity',settings.emotionMix,name,0,1.25,.05)
-  range('scoreSliders','Seconds',settings.emotionTime,name,1,9,.1)
-  btn('scoreSliders','Play pose',playScore)
-  btn('scoreSliders','Restore pose',()=>{settings.emotionMix[name]=1;settings.emotionTime[name]=lengths[cast.indexOf(name)];scoreUI();playScore()})
-  for(const el of $('scoreSliders').querySelectorAll('input'))el.onchange=playScore
+  const name=pick.value,box=$('scoreSliders'),pose=settings.poseControls[name]
+  const opened=[...box.querySelectorAll('details[open]')].map(d=>d.id)
+  box.replaceChildren()
+  for(const [title,...fields] of groups()){
+   const section=document.createElement('details')
+   section.id='score'+title.split(' ')[0];section.open=opened.length?opened.includes(section.id):title==='Playback'||title==='Eyes & brows'
+   const summary=document.createElement('summary');summary.textContent=title;section.append(summary);box.append(section)
+   if(!fields.length){section.append('No active motion zone. Check Parts.');continue}
+   for(const [caption,k,min=-1,max=1,initial=0] of fields){
+    const target=k==='mix'?settings.emotionMix:k==='time'?settings.emotionTime:pose
+    const field=target===pose?k:name
+    target[field]??=initial
+    range(section.id,caption,target,field,min,max,max>9?.5:k==='time'?.1:.05,()=>{
+     if(nowMood!==name||loop||until-clock()<250)playScore()
+     reportScore('Unsaved changes')
+    })
+    const slider=section.lastChild.querySelector('input')
+    slider.setAttribute('aria-label',caption);slider.onchange=playScore
+   }
+  }
  }
  if(local&&pkg.assets?.['sprites/sprites.json']){
   const art=document.createElement('details')
@@ -438,6 +583,7 @@ async function load(data,custom,created=false){
   art.querySelector('input').onchange=e=>{if(e.target.files[0])swap(e.target.files[0])}
   art.querySelector('button').onclick=()=>swap(null)
  }
+ panel.ontoggle=()=>{if(panel.open)scoreUI()}
  $('scoreName').onchange=()=>{scoreUI();playScore()};scoreUI()
  zoneControls()
  if(!custom&&!created)$('zones').textContent='Custom motion zones are specific to Koharu.'
@@ -521,7 +667,7 @@ let side=1
 function allowed(name){return name==='Neutral'||(!settings.disabledMoves.includes(name)&&(name!=='Lips'||settings.lips))}
 function react(name,ms=(settings.emotionTime?.[name]*1000||durations[name]||2400)){
  if(!player)return
- if(!allowed(name))return
+ if(!meshSession&&!allowed(name))return
  if(name!=='Neutral')replayUntil=0
  if(name==='Blink'){blinkTime=clock();return}
  if(name==='Listening'&&nowMood===name){until=clock()+ms;return}
@@ -534,6 +680,7 @@ function react(name,ms=(settings.emotionTime?.[name]*1000||durations[name]||2400
  if(filmTime===null&&name==='Chime')chime()
 }
 function run(on){
+ if($('allPoses'))$('allPoses').textContent='Play 10'
  clearTimeout(loop);loop=0
  $('loop').setAttribute('aria-pressed',on);$('loop').textContent=on?'Ⅱ Stop moves':'▷ All moves'
  if(on&&(held||Object.keys(fixed).length))$('clear').click()
@@ -558,6 +705,18 @@ function frame(t,offline=false){
  if(!offline){requestAnimationFrame(frame);if(filmTime!==null||reviewPaused)return}
  if(!player)return
  const elapsedFrame=limit((t-last)/1000,0,.4),dt=Math.min(.05,elapsedFrame);last=t
+ if(meshSession){
+  const edit=meshSession
+  const poseKey=[edit.name,edit.phase,edit.hold].join(':')
+  if(edit.poseKey!==poseKey){edit.poseKey=poseKey;edit.settle=t+550}
+  const pins=edit.draft[edit.name]
+  const viewport=[scale,ox,oy,edit.compare].join(':')
+  if(edit.hold&&t>edit.settle&&edit.pins===pins&&edit.view===viewport)return
+  edit.pins=pins;edit.view=viewport;edit.revision=(edit.revision||0)+1
+  const duration=settings.emotionTime[meshSession.name]*1000
+  if(meshSession.hold){began=t-duration*meshSession.phase;until=began+duration}
+  else if(t>until)react(meshSession.name,duration)
+ }
  if(t>until&&nowMood!=='Neutral')react('Neutral')
  const age=Math.max(0,(t-began)/1000),a=t*.001,m=nowMood
  const A=settings.energy*({Energetic:1.24,Calm:.62,Shy:.8,Serious:.7,Playful:1.16}[settings.personality]||1)
@@ -575,7 +734,7 @@ function frame(t,offline=false){
  }
  const lid=delay=>{
   const elapsed=(t-blinkTime-delay)/(m==='Sleepy'?1.55:1+sad*.39-angry*.15)
-  const k=limit(Math.min(elapsed/91,(263-elapsed)/139),0,1)
+  const k=limit(Math.min(elapsed/112,(316-elapsed)/160),0,1)
   return 1-k*k*(3-2*k)
  }
  const output={},is=n=>m===n?1:0
@@ -836,7 +995,11 @@ function frame(t,offline=false){
  animateParts(output,dt,strength,angry,sad)
  if(maple&&(settings.referenceTake||t<replayUntil)&&m==='Neutral')referencePose(output,t,m,strength,energy)
  else if(maple||settings.softExpressions)perform(output,{m,age,seconds:(until-began)/1000,t,settings,rig:pkg.rig,state,energy,strength,blink:lid,manualEyes:reviewLids!==null,look,testing:!!eyes.test})
+ const pins=(meshSession?.draft??settings.meshEdits)?.[cast[role(m)]]
+ if(pins?.length&&!meshSession?.compare)output.meshPins=pins
+ if(meshSession?.hold)output.poseMix=1
  player.setParameters({...output,...fixed})
+ if(meshSession)player.advance(dt,1/Math.max(.001,dt))
 }
 function zoom(f){eyeInspection=false;settings.zoom=limit(settings.zoom*f,.6,3.6);camera()}
 canvas.onwheel=e=>{e.preventDefault();zoom(Math.exp(-e.deltaY*.001))}
@@ -988,7 +1151,7 @@ $('keep').onclick=async()=>{
  if(!settings.custom&&!settings.created&&!project&&!mirei&&!roselle&&!yuzu&&!amber&&!momo){localStorage.setItem(tuningKey,JSON.stringify(Object.fromEntries([...Object.keys(gazeLimits),'follow','eyesOnly'].map(k=>[k,settings[k]]))));return notify('Eye settings saved')}
  try{localStorage.setItem(tuningKey,JSON.stringify({...settings,...eyeInspection,bond:0,zones:pkg.rig.tsZones}));notify('Saved on this device')}catch{notify('Storage unavailable')}
 }
-$('reset').onclick=()=>{if(local)try{localStorage.removeItem(tuningKey)}catch{}location.reload()}
+$('reset').onclick=()=>{if(local)try{localStorage.removeItem(tuningKey);localStorage.removeItem('ts.poses.v1.'+profileId)}catch{}location.reload()}
 function lighting(){player?.setLighting({enabled:settings.light>0,x:-.5,y:-.6,strength:settings.light,color:settings.scene==='Midnight'?0x9abaff:0xffd7aa})}
 function scene(n){
  settings.scene=n;$('weather').hidden=n==='Clear';mark('scenes',n)
@@ -1029,8 +1192,8 @@ $('file').onchange=async()=>{
    customBackground=pack.room;settings.bundled=false
    if(importRoom)URL.revokeObjectURL(importRoom);importRoom=pack.room?URL.createObjectURL(pack.room):null
    $('room').style.setProperty('--room',importRoom?'url("'+importRoom+'")':'none')
-   scene(settings.scene);await load(pack.avatar,!!settings.custom,!!settings.created)
-  }else{delete settings.zones;await load(await f.arrayBuffer(),false,true)}
+   scene(settings.scene);await load(pack.avatar,!!settings.custom,!!settings.created,pack.cfg)
+  }else{delete settings.zones;await load(await f.arrayBuffer(),false,true,{})}
  }catch(e){notify(e.message)}
 }
 const dialog=document.querySelector('dialog')
@@ -1128,9 +1291,9 @@ try{
  if(id){
   const row=draftRow
   if(!row)throw Error('Draft unavailable. Open Create on the device where you saved it.')
-  await load(await row.blob.arrayBuffer(),false,true)
-  $('creator').textContent='Edit rig'
-  $('creator').href='create.html?project='+encodeURIComponent(id)
+  await load(await row.blob.arrayBuffer(),!!row.live?.custom,true)
+  $('creator').textContent='+ Create'
+  $('creator').href='create.html'
  }else{
   const mesh=packet?.avatar??await (await fetch(petal?'./petal.mavatar':mirei?'./mirei.mavatar':roselle?'./roselle.mavatar':yuzu?'./yuzu.mavatar':amber?'./amber.mavatar':momo?'./momo.mavatar':'./koharu.mavatar')).arrayBuffer()
   await load(mesh,cfg.custom,!!cfg.created)
@@ -1147,13 +1310,18 @@ try{
   settings.y=limit((pkg.rig.image.height/2-gy)*scale/canvas.clientHeight,-.8,.8)
   camera()
  }
- if(settings.autoplay)run(true)
+ if(local&&params.has('editMesh'))$('editCurrentMesh').click()
+ else if(local&&params.has('expressions')){
+  if(cast.includes(params.get('pose'))){$('scoreName').value=params.get('pose');$('scoreName').onchange()}
+  else $('tryPose').click()
+ }else if(settings.autoplay)run(true)
  report('ready',{available:availableMoves()})
  for(const data of queue)receive({source:parent,origin:location.origin,data})
 }catch(e){report('error',{message:e.message});$('state').textContent='Load error';notify(e.message);console.error(e)}
 
 function availableMoves(){return sequence.filter(n=>settings.custom||n==='Tail wag'&&pkg.rig.tsZones.some(z=>z.name==='Tail'&&z.power)||n==='Ear flick'&&pkg.rig.tsZones.some(z=>z.name.endsWith(' ear')&&z.power)||!['Ear flick','Tail wag'].includes(n))}
 window.tsFilm={
+ get timings(){return settings.emotionTime},
  get moves(){return availableMoves()},
  get playlist(){return this.moves.filter(n=>!settings.skip.includes(n))},
  get name(){return settings.name},
@@ -1174,7 +1342,7 @@ window.tsFilm={
   for(const key of Object.keys(state))delete state[key]
   springs.length=0;look.fill(0)
   try{
-   return await encode({...opts,backgroundUrl,quiet:comfort()!=='calm'},progress,abort,(time,name,duration,change,c)=>{
+   return await encode({...opts,timings:settings.emotionTime,backgroundUrl,quiet:comfort()!=='calm'},progress,abort,(time,name,duration,change,c)=>{
     filmTime=10000+time
     if(change){
      react('Neutral')

@@ -49,3 +49,20 @@ html:has(body.embed){color-scheme:light dark;background:transparent}
 #partTabs button,.partActions button{flex:1;white-space:nowrap;padding:9px 5px}
 #partEdit>button{font-size:12px;margin:6px 4px 0 0}#partEdit p{line-height:1.45;color:#d2c8de}
 #partRanges label{margin:9px 0}#partRanges output{color:#91ffed}
+#expressionEditor{background:#211e2b;border:1px solid #50445e;border-radius:14px;padding:12px;margin:12px 0}
+#expressionEditor summary{cursor:pointer;font-weight:600;color:#f4eaff;padding:8px 0}
+#scoreBar{position:sticky;top:66px;z-index:1;background:#211e2b;padding:6px 0 10px}
+#scoreBar select{width:100%;font-size:16px;padding:10px;margin-bottom:10px}
+#scoreStatus{display:block;margin-top:9px;color:#b6e7d4}
+#expressionEditor button{padding:9px 5px;font-size:13px}
+#scoreSliders details{border-top:1px solid #41384f;padding:6px 0}
+#scoreSliders label{display:grid;grid-template-columns:1fr auto;gap:4px;margin:8px 0;font-size:13px}
+#scoreSliders output{color:#debaff;font-variant-numeric:tabular-nums}
+#scoreSliders input{grid-column:1/-1;width:100%;margin:0;accent-color:#be9afa}
+@media(min-width:950px){main:has(#expressionEditor[open]){grid-template-columns:minmax(0,1fr) 390px}}
+#meshPanel{width:100%;height:100%;border:none;background:#1b1823;display:block}
+body.sculpting aside,body.sculpting .dock,body.sculpting #guide,body.sculpting .lens{display:none}
+body.sculpting header>*:not(b):not(#back){visibility:hidden}
+body.sculpting header{overflow:hidden}
+#meshSurface{position:absolute;inset:0;z-index:10;touch-action:none;cursor:crosshair}
+@media(max-width:800px){#meshPanel{flex:1;min-height:0}header:has(#editCurrentMesh){overflow-x:auto}#editCurrentMesh{flex-shrink:0}}

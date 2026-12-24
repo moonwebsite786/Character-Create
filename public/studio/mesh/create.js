@@ -1,3 +1,5 @@
+import {baseline,editRig} from './preserve-rig.js'
+import {creatorPoses} from './creator-poses.js'
 import {defaults,poses} from './lid-studio.js'
 import {scanIris,irisFactor,gazePanel,gazeLimits,gazeParameters,gazeResponse,gazeAxis} from './engine.js'
 import {sunlit,matchesSunlit} from './sunlit.js'
@@ -46,7 +48,7 @@ async function audit(){
  if(bgBusy||!blob||!obj||!valid||$('save').disabled)return
  $('report').textContent='Checking textures and package…'
  try{
-  const result=await checkedExport(blob,{...obj,sourceWidth:src.canvas.width,sourceHeight:src.canvas.height},$('roomFile').checked)
+  const result=await checkedExport(blob,{...obj,poseSettings:poseStudio.exportSettings,sourceWidth:src.canvas.width,sourceHeight:src.canvas.height},$('roomFile').checked)
   if(pass!==packId)return
   readyPack=result.archive;$('compact').disabled=$('rehearse').disabled=false;$('report').textContent=result.report
  }catch(e){if(pass===packId)$('report').textContent=e.message}
@@ -251,6 +253,7 @@ function draw(){
  }
  if((drag>=0||handle||irisDrag)&&transform)({s,x,y}=transform)
  transform={s,x,y}
+ poseStudio.repaint()
  const c=$('source');c.width=W*2;c.height=H*2;const g=c.getContext('2d');g.scale(2,2);g.drawImage(src.canvas,x,y,w*s,h*s)
  svg.replaceChildren()
  if(marks){
@@ -399,6 +402,7 @@ function lidPreview(){
 }
 function clearFit(){fitting.hidden=true;actor.style.visibility=''}
 function requestPreview(){
+ if(liveSource)return
  if(pending||rendering||!valid||loading)return
  pending=true
  requestAnimationFrame(async()=>{
@@ -425,6 +429,7 @@ function install(next,pack){
  clearFit()
  player?.destroy();pkg?.release()
  player=next;pkg=pack
+ poseStudio.ready(pack,liveSource)
  player.setAutoMotion(false);player.setAutoIdle(false);camera()
  player.setExpression(({Smile:'smile',Shy:'shy',Angry:'angry',Sad:'sad'})[mode]||'neutral')
  pose(performance.now());player.advance(0)
@@ -502,11 +507,14 @@ function schedule(){
 async function build(){
  if(busy||loading||!obj||!valid||rendering||pending||!requested)return
  requested=false
- const n=version;busy=true;status('Building eye layers, speech shapes and motion mesh…')
+ const n=version;busy=true;status(liveSource?'Opening existing rig…':'Building eye layers, speech shapes and motion mesh…')
  try{
   let scale=1,next
-  const snapshot=structuredClone({...obj,mask:null,hair:null});snapshot.mask=obj.mask;snapshot.hair=obj.hair
-  do{
+  const snapshot=structuredClone({...obj,mask:null,hair:null});snapshot.mask=obj.mask;snapshot.hair=obj.hair;snapshot.art=obj.art
+  if(liveSource){
+   scale=liveSource.liveSize.width/src.canvas.width
+   next=await editRig(liveSource.blob,src,opening,snapshot,$('refreshRig').checked)
+  }else do{
    next=await forge(src,snapshot,scale)
    if(n!==version)return
    if(next.size<=3810000||scale<.32)break
@@ -518,7 +526,9 @@ async function build(){
   const full=await loadMeshAvatar(actor,pack,{manual:true,preserveMouthForm:true})
   if(n!==version){full.destroy();pack.release();return}
   install(full,pack);phase(obj.info.includes('Manual')?'Review face':'Ready',obj.info.includes('Manual'));blob=next
-  if(n===version){lock(false);status(obj.info+'  ·  '+pkg.rig.image.width+' × '+pkg.rig.image.height+'  ·  '+(next.size/1e6).toFixed(2)+' MB rig  ·  '+(scale===1?'Full resolution':'Optimized for compact export'))}
+  if(n===version&&liveSource){
+   lock(false);status((next===liveSource.blob?'Existing rig · unchanged':'Edited rig')+' · '+pkg.rig.image.width+' × '+pkg.rig.image.height+(liveSource.recovered?' · Recovered source':''))
+  }else if(n===version){lock(false);status(obj.info+'  ·  '+pkg.rig.image.width+' × '+pkg.rig.image.height+'  ·  '+(next.size/1e6).toFixed(2)+' MB rig  ·  '+(scale===1?'Full resolution':'Optimized for compact export'))}
  }catch(e){if(n===version){phase("Check fit",true);status(e.message);console.error(e)}}finally{busy=false;if(requested)build()}
 }
 $('applyMini').onclick=()=>{
@@ -592,6 +602,8 @@ eyePanel.box.addEventListener('click',()=>{
  const label=eyePanel.test?({'-1,0':'Left','1,0':'Right','0,1':'Up','0,-1':'Down','0,0':'Center'})[eyePanel.test.join(',')]:'Mouse'
  for(const b of $('irisTest').querySelectorAll('button'))b.setAttribute('aria-pressed',b.textContent===label)
 })
+let liveSource=null,opening=null
+$('refreshRig').onchange=()=>schedule()
 async function begin(file,leo=false,draft=null){
  if(bgBusy||loading||busy)return status('Wait for the current build to finish.')
  if(!/^image\/(png|jpeg|webp)$/.test(file.type))return status('Choose a PNG, JPG or WebP image.')
@@ -616,6 +628,10 @@ async function begin(file,leo=false,draft=null){
   const {width:w,height:h}=src.canvas
   obj={points:[],fit:{}};obj.points=[[w*.4,h*.3],[w*.6,h*.3],[w*.5,h*.4]];obj.fit={lw:0,rw:0,lh:0,rh:0,mw:0,tilt:0};draw();svg.replaceChildren()
   id=draft?.id||crypto.randomUUID()
+  liveSource=draft?.live?draft:null;opening=null
+  $('refreshRigRow').hidden=!liveSource;$('refreshRig').checked=false
+  poseStudio.reset(draft)
+  $('finish').textContent=liveSource?'Save & return to Mesh Live':'Open in Mesh Live'
   signature=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',await file.arrayBuffer())),v=>v.toString(16).padStart(2,'0')).join('')
   const choice=$('detection').value
   const forced=choice==='sunlit'&&!draft&&Math.abs(w/h-1)<.012&&!leo
@@ -634,7 +650,7 @@ async function begin(file,leo=false,draft=null){
    matched=matchesSunlit(src)?sunlit(w,h):similarDraft(rows,src)
    if(!matched)try{matched=await transfer(src,await locate(src))}catch(err){console.warn('Visual fit unavailable',err)}
   }
-  obj=known==='mapleOld'?(await import('./maple-old.js')).maple():known==='maple'?(await import('./maple.js?v=new')).maple(w,h):known==='honey'?(await import('./honey.js')).honey(w,h):known==='gift'?(await import('./gift.js')).gift(w,h):known==='petal'?(await import('./petal.js')).petal(w,h):known==='mirei'?await (await import('./mirei.js')).mirei():known==='tea'?(await import('./tea.js')).tea():known==='roselle'?(await import('./roselle.js')).roselle():known==='yuzu'?(await import('./yuzu.js')).yuzu():known==='amber'?(await import('./amber.js')).amber():(draft?.momo||known==='momo')?(await import('./momo.js')).portrait():await inspect(src,status,matched,!known&&!draft&&!reuse&&choice!=='lite'&&!leo)
+  obj=liveSource&&draft.settings?.points?{info:'Existing rig',...draft.settings}:draft?.recovered?{info:'Recovered from rig',mask:null,hair:null,...draft.settings}:known==='mapleOld'?(await import('./maple-old.js')).maple():known==='maple'?(await import('./maple.js?v=new')).maple(w,h):known==='honey'?(await import('./honey.js')).honey(w,h):known==='gift'?(await import('./gift.js')).gift(w,h):known==='petal'?(await import('./petal.js')).petal(w,h):known==='mirei'?await (await import('./mirei.js')).mirei():known==='tea'?(await import('./tea.js')).tea():known==='roselle'?(await import('./roselle.js')).roselle():known==='yuzu'?(await import('./yuzu.js')).yuzu():known==='amber'?(await import('./amber.js')).amber():(draft?.momo||known==='momo')?(await import('./momo.js')).portrait():await inspect(src,status,matched,!known&&!draft&&!reuse&&choice!=='lite'&&!leo)
   if(!draft&&!reuse&&choice==='fresh'&&!obj.fit.anime&&matchesSunlit(src)){
    Object.assign(obj,sunlit(w,h))
    obj.info='Scan uncertain · Sunlit Mini fallback preset · check alignment'
@@ -644,7 +660,7 @@ async function begin(file,leo=false,draft=null){
    Object.assign(obj.fit,{lw:.47,rw:.48,lh:.138,rh:.14,mw:.58,open:.18,curve:-.022,sway:.75})
    obj.info='Leo · calibrated anchors'
   }
-  if(known==="mini"){applyPreset(false);delete obj.fit.lidSlope}
+  if(known==="mini"&&!draft?.settings?.points){applyPreset(false);delete obj.fit.lidSlope}
   if(leo){delete obj.fit.path0;delete obj.fit.path1}
   if(draft||reuse&&!(known==='petal'&&!reuse.fit?.petal))Object.assign(obj,draft?.settings||reuse)
   if(obj.fit.gift||obj.fit.honey){
@@ -653,7 +669,11 @@ async function begin(file,leo=false,draft=null){
   }
   $('openness').step='12.5'
   $('align').disabled=false
-  if(reuse||draft?.id)obj.info='Restored saved fit from this browser'
+  if(reuse||draft?.id)obj.info=draft?.recovered?'Recovered from rig · check eye edges and anchors':'Restored saved fit from this browser'
+  if(liveSource){
+   obj.fit.style=liveSource.live.personality
+   obj.fit.comfort=liveSource.live.comfort
+  }
   if(obj.fit.basket)obj.fit.style??='Shy'
   obj.name=$('title').value=draft?.name||(giftMode?'Stella':leo?'Leo':(file.name||obj.name||'Portrait').replace(/\.[^.]*$/,'').slice(0,55))
   const corners=[[0,0],[w-1,0],[0,h-1],[w-1,h-1]]
@@ -674,7 +694,13 @@ async function begin(file,leo=false,draft=null){
   const closedFile=draft?.maple?await (await fetch("../assets/maple-close.png")).blob():draft?.settings?.closedFile||reuse?.closedFile
   if(closedFile)await alignPair(src,closedFile,obj,false);else delete obj.fit.pair
   delete obj.closedFile;syncPair()
-  initial=structuredClone({points:obj.points,fit:obj.fit,info:obj.info,scan:obj.scan});controls();$('tune').inert=false;loading=false;showBackground();selectPart(-1);schedule()
+  initial=structuredClone({points:obj.points,fit:obj.fit,info:obj.info,scan:obj.scan});controls();$('tune').inert=false;loading=false;showBackground();selectPart(-1)
+  if(liveSource){
+   opening=baseline(obj)
+   $('irisEdit').disabled=false;panel.inert=false
+   valid=true;requested=true;lock(true)
+   await build()
+  }else schedule()
   if(new URLSearchParams(location.search).has('blend')){
    panel.open=true;panel.scrollIntoView({block:'nearest'})
   }
@@ -731,8 +757,35 @@ async function store(open){
  const savedVersion=version
  try{
   lock(true);status('Saving draft…');const {name,points,fit,cut}=obj
-  await vault('put',{name,id,signature,print:printOf(src),w:src.canvas.width,h:src.canvas.height,updated:Date.now(),settings:{closedFile:src.pairFile,background:obj.background,tracking:obj.tracking,points,fit,cut,art:obj.art,strokes:obj.strokes,room:$('roomFile').checked},image:originalFile,blob},id)
-  if(open)location.href='./?project='+id
+  const extra={}
+  const meshEdits=poseStudio.edits
+  let result=blob
+  if(liveSource){
+   const live=structuredClone(liveSource.live)
+   const size=result===liveSource.blob?liveSource.liveSize:pkg.rig.image
+   const sx=size.width/liveSource.liveSize.width,sy=size.height/liveSource.liveSize.height
+   for(const z of live.zones||[]){
+    for(const key of ['cx','rx','dx'])if(Number.isFinite(z[key]))z[key]*=sx
+    for(const key of ['cy','ry','dy'])if(Number.isFinite(z[key]))z[key]*=sy
+   }
+   live.meshEdits=meshEdits
+   if(poseStudio.dirty||Object.values(meshEdits).some(p=>p.length))live.softExpressions=true
+   Object.assign(live,{name,...obj.tracking,personality:fit.style||live.personality,comfort:fit.comfort||live.comfort})
+   Object.assign(extra,{live,liveSize:size,recovered:liveSource.recovered})
+  }
+  await vault('put',{...extra,name,id,signature,print:printOf(src),w:src.canvas.width,h:src.canvas.height,updated:Date.now(),settings:{meshEdits,closedFile:src.pairFile,background:obj.background,tracking:obj.tracking,points,fit,cut,art:obj.art,strokes:obj.strokes,room:$('roomFile').checked},image:originalFile,blob:result},id)
+  if(liveSource){
+   const live=extra.live,key='ts.mesh.project.'+id
+   localStorage.setItem(key,JSON.stringify(live))
+   localStorage.setItem('ts.poses.v1.'+key,JSON.stringify(Object.fromEntries(['emotionMix','emotionTime','poseControls','meshEdits','softExpressions'].map(k=>[k,live[k]]))))
+  }
+  if(!liveSource){
+   const key='ts.poses.v1.ts.mesh.project.'+id
+   const saved=JSON.parse(localStorage.getItem(key)||'{}')
+   localStorage.setItem(key,JSON.stringify({...saved,meshEdits,...(poseStudio.dirty?{softExpressions:true}:{})}))
+  }
+  poseStudio.saved()
+  if(open)location.href='./?project='+encodeURIComponent(id)+(liveSource||poseStudio.active?'&expressions=1':'')+(poseStudio.active?'&pose='+encodeURIComponent(poseStudio.active):'')
   else{await library();status('Draft saved on this device.')}
  }catch(e){status('Could not save in this browser. '+e.message)}finally{if(version===savedVersion)lock(false)}
 }
@@ -760,6 +813,7 @@ function frame(t){
  player.advance(1/hz,hz)
 }
 function pose(t){
+ if(poseStudio.preview(t))return
  if(check){
   const a=(t-check)/1000
   if(a<7.5){
@@ -780,7 +834,7 @@ function pose(t){
  const iris=/^(iris|travel)/.test(key)
  if(t>blinkAt){blinkStart=t;blinkAt=t+(Math.random()<.095?460:2450+Math.random()*3450)}
  const age=Math.max(0,(t-start)*.001),blink=mode==='Blink'?age%1.5:(t-blinkStart)*.001
- const k=Math.max(0,Math.min(1,blink/.092,(.28-blink)/.15)),eyes=held??(fitEye?0:iris?1:1-k*k*(3-2*k))
+ const k=Math.max(0,Math.min(1,blink/.112,(.316-blink)/.16)),eyes=held??(fitEye?0:iris?1:1-k*k*(3-2*k))
  const tune=tuning(obj.fit),quiet=tune.comfort==='still'
  const strength=quiet||editingIris&&held!==null?0:(tune.comfort==='reduced'||matchMedia('(prefers-reduced-motion: reduce)').matches) ? .17 : 1
  const gain=1-Math.exp(-Math.max(0,t-(frameTime??t))*.011*tracking.response);frameTime=t
@@ -941,6 +995,15 @@ view.onpointerdown=e=>{
 view.onpointermove=e=>{if(stroke===e.pointerId)dab(e)}
 view.onlostpointercapture=()=>{stroke=null}
 
+const poseStudio=creatorPoses({
+ get:()=>({player,pkg,src,transform}),
+ prepare(){
+  if(check)finishCheck()
+  release();selectPart(-1);mode='Idle';player?.setExpression('neutral')
+ },
+ changed:()=>audit(),
+ save:()=>store(false)
+})
 const query=new URLSearchParams(location.search).get('project')
 if(query)vault('get',query).then(row=>row?begin(row.image,false,row):status('Draft unavailable in this browser. Choose a portrait.')).catch(()=>status('Allow storage to open drafts.'))
 else if($('detection').value==='fresh'&&['leo','momo','roselle','yuzu','mirei'].includes(new URLSearchParams(location.search).get('example'))){

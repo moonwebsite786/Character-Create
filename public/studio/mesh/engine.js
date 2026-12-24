@@ -684,7 +684,26 @@ function Eo(e) {
     if (O.tsWeights) for (let te = 0; te < O.tsWeights.length; te++) {
       const oe = e.tsZones[te], le = (B["zone" + te] || 0) * O.tsWeights[te];
       if(oe.enabled===0||!oe.power)continue
-      if((oe.placed||oe.tuned)&&['Left ear','Right ear','Tail'].includes(oe.name)){
+      // Drive the free tip from the zone's root, keeping the inner edge attached.
+      if(B.gesture && !e.mapleBreath && !B.plumeRig && oe.rx>0 && oe.ry>0 &&
+         (oe.name==='Left ear'||oe.name==='Right ear'||oe.name==='Tail')){
+        const v=(S-oe.cy)/oe.ry, u=(M-oe.cx)/oe.rx
+        const drive=B['zone'+te]||0
+        if(oe.name==='Tail'){
+          if(B.layerTail)continue
+          const free=(1-i(-.65,1.85,v))*(1-i(.48,1.52,Math.abs(u)))
+          const swing=Math.tanh(drive)
+          X[0]+=oe.rx*.33*swing*free
+          X[1]+=oe.ry*free*(.78*(B.tailSink||0)-.53*swing)
+        }else{
+          const side=oe.name==='Left ear'?-1:1
+          const tip=(1-i(-.85,.88,v))*(1-i(.35,1.38,-side*u))*(1-i(1,2,side*u))
+          const bend=Math.tanh(drive*.82)
+          const fold=Math.max(0,bend)
+          X[0]+=side*oe.rx*tip*(.91*bend-.23*u*side*fold)
+          X[1]+=oe.ry*tip*(1.13*fold+.27*side*u*bend+.06*Math.min(0,bend))
+        }
+      }else if((oe.placed||oe.tuned)&&['Left ear','Right ear','Tail'].includes(oe.name)){
         if(oe.name==='Tail'&&B.layerTail)continue
         const u=(M-oe.cx)/oe.rx,v=(S-oe.cy)/oe.ry,r=u*u+v*v
         if(r>=1.45)continue
@@ -753,7 +772,16 @@ function Eo(e) {
   }
   const basketAnchor=e.tsZones?.find(zone=>zone.name==='Basket'||zone.name==='Book'||zone.name==='Teacup')
   const pen=e.tsZones?.find(zone=>zone.name==='Pen')
+  // Scale around the eye line so a tilted portrait keeps its rounded lids.
+  const {eyeA,eyeB}=e.face
+  const slope=(eyeB.cy-eyeA.cy)/(eyeB.cx-eyeA.cx||1)
   function stabilize(out,x,y,weights,pose){
+    if(pose.lidCurve){
+      const eye=Math.abs(x-eyeA.cx)<Math.abs(x-eyeB.cx)?eyeA:eyeB
+      const dx=(x-eye.cx)/eye.rx, dy=(y-eye.cy-slope*(x-eye.cx))/eye.ry
+      const falloff=(1-i(.65,1.32,Math.abs(dx)))*(1-i(.66,1.48,Math.abs(dy)))
+      out[1]+=pose.lidCurve*eye.ry*falloff*(.24-dy)
+    }
     if(pen){
       const u=(x-pen.cx)/pen.rx,v=(y-pen.cy)/pen.ry
       const shaft=(1-i(.08,.37,Math.abs(v-u)))*(1-i(.92,1.25,Math.abs(u)))
@@ -786,8 +814,8 @@ function Eo(e) {
       out[0]+=(x-out[0])*lock
       out[1]+=(y-out[1])*lock
     }
-    if(pose.puff&&e.mapleBreath){
-      const dx=(x-e.mouth.cx)/e.mouth.halfLen,dy=(y-e.mouth.cy)/e.mouth.halfLen+.21*dx
+    if(pose.puff&&e.mouth.halfLen>0){
+      const dx=(x-e.mouth.cx)/e.mouth.halfLen,dy=(y-e.mouth.cy)/e.mouth.halfLen+(e.mapleBreath?.21:0)*dx
       const w=(1-i(.5,1.8,Math.abs(Math.abs(dx)-2.85)))*(1-i(.35,1.32,Math.abs(dy)))
       out[0]+=Math.sign(dx)*w*pose.puff*e.mouth.halfLen*.12
     }
@@ -1211,7 +1239,7 @@ function Yo(e, t) {
         vec2 delta=(p-cheek)/vec2(ew*.52,ew*.29);
         c.rgb=mix(c.rgb,vec3(c.a,c.g*.28,c.b*.32),min(1.,uFeeling.y)*exp(-dot(delta,delta)*1.65)*.56);
         float heat=max(0.,1.-dot(r,r))*step(1.,uEar[e].z);
-        c.rgb=mix(c.rgb,vec3(c.a,c.g*.31,c.b*.4),min(1.,uFeeling.y)*heat*.85);
+        c.rgb=mix(c.rgb,vec3(c.a,c.g*.31,c.b*.4),min(1.,uFeeling.y)*heat*.24);
       }
     }
     if(c.a>.001 && uFeeling.x>.001){
@@ -1433,6 +1461,32 @@ function Yo(e, t) {
         b.joints?.length && this.drawPoints(b.joints), i.bindVertexArray(null);
       }
     }
+    // Calculate displacements once in bind space. Shared coordinates keep
+    // eye, mouth and base vertices together even while a pose is moving.
+    meshPositions(mesh) {
+      const {pins, mix, width, height}=this.sculpt
+      if(!pins?.length || !mix)return mesh.pos
+      if(mesh.pinSet!==pins){
+        const shifts=new Float32Array(mesh.rest.length)
+        for(const [u,v,dx,dy,r] of pins){
+          const radius=r*Math.min(width,height)
+          for(let j=0;j<shifts.length;j+=2){
+            const x=mesh.rest[j]-u*width
+            if(Math.abs(x)>=radius)continue
+            const y=mesh.rest[j+1]-v*height
+            const t=1-(x*x+y*y)/(radius*radius)
+            if(t<=0)continue
+            shifts[j]+=dx*width*t*t
+            shifts[j+1]+=dy*height*t*t
+          }
+        }
+        mesh.pinSet=pins
+        mesh.shifts=shifts
+        mesh.edited??=new Float32Array(mesh.pos.length)
+      }
+      for(let j=0;j<mesh.pos.length;j++)mesh.edited[j]=mesh.pos[j]+mix*mesh.shifts[j]
+      return mesh.edited
+    }
     drawLayer(b, i) {
       const y = this.gl, w = this.current;
       y.useProgram(w.prog)
@@ -1442,7 +1496,7 @@ function Yo(e, t) {
         y.uniform1i(w.u.uIris,2)
         y.activeTexture(y.TEXTURE2);y.bindTexture(y.TEXTURE_2D,eye?.tex??b.tex);y.activeTexture(y.TEXTURE0)
       }
-      y.bindVertexArray(b.vao), y.bindBuffer(y.ARRAY_BUFFER, b.posBuf), y.bufferSubData(y.ARRAY_BUFFER, 0, b.mesh.pos), this.lighting.enabled && (y.activeTexture(y.TEXTURE1), y.bindTexture(y.TEXTURE_2D, b.normal), y.activeTexture(y.TEXTURE0)), y.bindTexture(y.TEXTURE_2D, b.tex), y.uniform4fv(w.u.uRect, b.mesh.rect), y.uniform1i(w.u.uFace, b.faceMode), y.uniform1f(w.u.uAlpha, i), y.drawElements(y.TRIANGLES, b.mesh.tris.length, y.UNSIGNED_INT, 0);
+      y.bindVertexArray(b.vao), y.bindBuffer(y.ARRAY_BUFFER, b.posBuf), y.bufferSubData(y.ARRAY_BUFFER, 0, this.sculpt?this.meshPositions(b.mesh):b.mesh.pos), this.lighting.enabled && (y.activeTexture(y.TEXTURE1), y.bindTexture(y.TEXTURE_2D, b.normal), y.activeTexture(y.TEXTURE0)), y.bindTexture(y.TEXTURE_2D, b.tex), y.uniform4fv(w.u.uRect, b.mesh.rect), y.uniform1i(w.u.uFace, b.faceMode), y.uniform1f(w.u.uAlpha, i), y.drawElements(y.TRIANGLES, b.mesh.tris.length, y.UNSIGNED_INT, 0);
     }
     drawPoints(b) {
       const i = this.gl, y = this.line;
@@ -3195,6 +3249,7 @@ async function Tr(e, t) {
   function ee(_) {
     const N = { ...W.update(_) };
     for (const [ue, fe] of Object.entries(se)) {
+      if(ue==="meshPins")continue
       const me = z * (re[ue] ?? 1);
       N[ue] = me === 1 ? fe : (N[ue] ?? 0) + (fe - (N[ue] ?? 0)) * me;
     }
@@ -3237,12 +3292,13 @@ async function Tr(e, t) {
     if(N.takeFrown){
       for(const layer of [E,q])for(let j=0;j<layer.rest.length;j+=2){
         const x=(layer.rest[j]-o.mouth.cx)/o.mouth.halfLen
-        const y=(layer.rest[j+1]-o.mouth.cy)/o.mouth.halfLen+.2*x
-        if(Math.abs(x)<2&&Math.abs(y)<1.6)layer.pos[j+1]+=o.mouth.halfLen*.24*N.takeFrown*(2*Math.min(1,x*x)-1)*Math.min(1,2-Math.abs(x))*Math.exp(-y*y*2)
+        const y=(layer.rest[j+1]-o.mouth.cy)/o.mouth.halfLen-Math.tan(o.mouth.angle||0)*x
+        if(Math.abs(x)<2&&Math.abs(y)<1.6)layer.pos[j+1]+=o.mouth.halfLen*.39*N.takeFrown*(2*Math.min(1,x*x)-1)*Math.min(1,2-Math.abs(x))*Math.exp(-y*y*2)
       }
     }
     K.chains.forEach((ce, Se) => Or(ce, k[Se].mesh)), y.length && (C.step(N, _, ie), C.deform());
     const [irisDX,irisDY]=irisShift(H.irises,N,o.view.irisTravel??7);
+    H.sculpt={pins:se.meshPins,mix:N.poseMix||0,width:o.image.width,height:o.image.height}
     H.draw({
       angleX: N.angleX,
       angleY: N.angleY,
@@ -3276,6 +3332,7 @@ async function Tr(e, t) {
       ...Object.entries(fn).map(([_, N]) => ({ id: _, label: N.label, idle: !1 })),
       ...Object.entries(mn).map(([_, N]) => ({ id: _, label: N.label, idle: !0 }))
     ],
+    controlMesh(){return {rest:E.rest,pos:H.sculpt?H.meshPositions(E):E.pos,tris:E.tris}},
     expressions: O,
     setParameters(_, N = 1, ie = {}) {
       se = { ..._ }, z = Math.min(1, Math.max(0, Number(N) || 0)), re = Object.fromEntries(Object.entries(ie ?? {}).map(([we, ue]) => [we, Math.min(1, Math.max(0, Number(ue) || 0))]));
