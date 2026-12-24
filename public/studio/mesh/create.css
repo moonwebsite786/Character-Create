@@ -135,3 +135,9 @@ main.irisOpen section h2 button{font-size:12px;padding:8px}
 #motionStyles summary{cursor:pointer;font-weight:600}
 #motionStyles p,#motionStyles small{display:block;color:#cabfdb;font-size:12px;line-height:1.5;margin:7px 0}
 #motionStyles #tour{width:100%;background:#50396a}
+#accessoryPanel canvas{position:static;width:auto;height:auto;display:block;max-width:100%;max-height:56vh;margin:12px auto;background:#12111d;touch-action:none;cursor:crosshair}
+#accessoryPanel div,#accessoryPanel footer{display:flex;gap:6px;flex-wrap:wrap;align-items:center;justify-content:space-between}
+#accessoryPanel select{width:auto;max-width:100%}
+#accessoryPanel p,#accessoryPanel span{font-size:13px;color:#e0d5ef}
+#accessoryPanel button{padding:8px 10px}
+@media(max-width:850px){section h2:has(#accessories){flex-wrap:wrap;height:auto}}

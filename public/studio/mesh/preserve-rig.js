@@ -25,9 +25,13 @@ export async function editRig(source,src,before,current,refresh=false){
  const matte=before.cut!==current.cut||different(before.strokes,current.strokes)
  const hair=changed('length')||changed('sway')
  const rebuild=lids.some(Boolean)||mouth||matte||hair||changed('brow')||moved(3)||moved(4)
- if(!rebuild&&!iris.some(Boolean)&&!changed('travel')&&before.name===current.name)return source
+ if(!rebuild&&!changed('accessoryMask')&&!iris.some(Boolean)&&!changed('travel')&&before.name===current.name)return source
  const files=unpackAvatar(await source.arrayBuffer())
  const rig=json(files,'rig.json'),meta=json(files,layersKey)
+ if(changed('accessoryMask')){
+  if(fit.accessoryMask)rig.accessoryMask=fit.accessoryMask
+  else delete rig.accessoryMask
+ }
  const scale=rig.image.width/src.canvas.width
  if(current.name!==before.name)files['avatar.json']=JSON.stringify({...json(files,'avatar.json'),name:current.name})
  if(changed('travel'))rig.view.irisTravel=fit.travel*(points[1][0]-points[0][0])*scale

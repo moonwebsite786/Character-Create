@@ -1,3 +1,4 @@
+import {accessories} from './accessories.js'
 import {baseline,editRig} from './preserve-rig.js'
 import {cast} from './expressions.js'
 import {creatorPoses} from './creator-poses.js'
@@ -62,7 +63,15 @@ $('compact').onclick=()=>{
  a.download=(obj.name||'Portrait').replace(/[^a-zA-Z0-9_-]+/g,'-')+'-Chatbot.zip'
  a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000)
 }
+accessories(()=>({obj,src}),mask=>{
+ if(obj.fit.accessoryMask===mask)return
+ remember()
+ if(mask)obj.fit.accessoryMask=mask
+ else delete obj.fit.accessoryMask
+ schedule()
+})
 function lock(v){
+ $('accessories').disabled=v
  if(check)finishCheck()
  $('rescan').disabled=v; $('review').disabled=$('compare').disabled=v
  if(v){packId++;readyPack=null;$('compact').disabled=$('rehearse').disabled=true;$('report').textContent='Waiting for the final fit…'}
@@ -818,7 +827,7 @@ actor.onpointermove=e=>{gazeTime=performance.now();gaze=gazeAxis(e.offsetX,irisO
 actor.onpointerleave=()=>{if(tracking.returnAfter)gazeTime=performance.now()}
 function frame(t){
  requestAnimationFrame(frame)
- if(!valid||!player||document.hidden||!fitting.hidden||$('booth').open||$('beforeFit').open||$('matte').open)return
+ if(!valid||!player||document.hidden||$('accessoryPanel').open||!fitting.hidden||$('booth').open||$('beforeFit').open||$('matte').open)return
  const dt=t-(savedFrame??t-17)
  if(dt<15)return
  // A pinned pose stays completely still. Redraw on input, render-surface

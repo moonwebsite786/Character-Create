@@ -67,6 +67,7 @@ export async function openCurrent({row,source,settings,pkg,bytes,room,tracking})
   draft.settings={...draft.settings,...anchors.settings}
  }
  const id=draft.id||crypto.randomUUID()
+ if(pkg.rig.accessoryMask)draft.settings.fit={...draft.settings.fit,accessoryMask:pkg.rig.accessoryMask}
  const live=structuredClone({...settings,zones:pkg.rig.tsZones})
  const item={...draft,id,name,updated:Date.now(),blob:new Blob([bytes]),live,liveSize:pkg.rig.image,
   settings:{...draft.settings,tracking,room:settings.scene!=='Clear',background:room}}

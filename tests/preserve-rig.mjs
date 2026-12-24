@@ -1,3 +1,4 @@
+import {packMask,unpackMask} from '../public/studio/mesh/accessories.js'
 import assert from 'node:assert/strict'
 import {readFile} from 'node:fs/promises'
 import {baseline,editRig} from '../public/studio/mesh/preserve-rig.js'
@@ -13,6 +14,17 @@ for(const name of ['koharu','momo','petal']){
  const obj={points,fit:{lw:.5,lh:.3,rw:.5,rh:.3},name}
  const prev=baseline(obj)
  const src={canvas:rig.image}
+ assert.equal(await editRig(source,src,prev,obj),source)
+ const grid=new Uint8Array(256*256)
+ grid[0]=1;grid[1]=2;grid[65535]=2
+ obj.fit.accessoryMask=packMask(grid)
+ const masked=unpackAvatar(await (await editRig(source,src,prev,obj)).arrayBuffer())
+ const saved=decode(masked,'rig.json')
+ assert.deepEqual(unpackMask(saved.accessoryMask),grid)
+ delete saved.accessoryMask
+ assert.deepEqual(saved,rig)
+ for(const k of Object.keys(files))if(k!=='rig.json')assert.deepEqual(masked[k],files[k],k)
+ delete obj.fit.accessoryMask
  assert.equal(await editRig(source,src,prev,obj),source)
  obj.fit.irisR0=.36
  const next=unpackAvatar(await (await editRig(source,src,prev,obj)).arrayBuffer())

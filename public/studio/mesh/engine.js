@@ -609,8 +609,26 @@ function Eo(e) {
     const D = Math.max(1, V);
     return B.map(([X, ee, Q]) => [X, O * ee / D * i(0.04, 0.55, Q), Q]);
   }
+  // Compute feathered accessory weights once per vertex, including sprite meshes.
+  let accessories
+  if(typeof e.accessoryMask==='string'&&e.accessoryMask.length===21848){
+    try{accessories=atob(e.accessoryMask)}catch{}
+  }
+  function sampleAccessory(x,y){
+    const u=x/t.w*256-.5,v=y/t.h*256-.5
+    let fixed=0,follow=0
+    for(let a=Math.floor(u)-1;a<=Math.floor(u)+2;a++)for(let b=Math.floor(v)-1;b<=Math.floor(v)+2;b++){
+      if(a<0||a>=256||b<0||b>=256)continue
+      const cell=b*256+a,kind=(accessories.charCodeAt(cell>>2)>>((cell%4)*2))&3
+      const weight=(2-Math.abs(a-u))*(2-Math.abs(b-v))/16
+      if(kind===1)fixed+=weight
+      if(kind===2)follow+=weight
+    }
+    return fixed+follow?[fixed,follow]:null
+  }
   function G(M, S, O = 1) {
     return {
+      accessory: accessories?sampleAccessory(M,S):null,
       tsWeights: e.tsZones?.map((B) => n(M, S, B)),
       head: w(M, S),
       turn: x(M, S),
@@ -845,6 +863,13 @@ function Eo(e) {
       const lock=Math.max(side,chin,i(.28,.72,v))
       out[0]+=(x-out[0])*lock
       out[1]+=(y-out[1])*lock
+    }
+    if(weights.accessory){
+      const [fixed,follow]=weights.accessory
+      const point=[x,y]
+      if(follow)$(point,1,pose)
+      out[0]+=(x-out[0])*fixed+(point[0]-out[0])*follow
+      out[1]+=(y-out[1])*fixed+(point[1]-out[1])*follow
     }
     return out
   }

@@ -16,7 +16,7 @@ async function model(type,file,options={}){
 }
 export async function inspect(src,status,matched=null,enableAnime=true){
  const {width:w,height:h}=src.canvas
- let face,body,mask,hair
+ let face,body,mask,hair,accessorySuggestion
  async function detect(type,file,opts,fn){
   status('Finding '+type.replace('Landmarker','').replace('ImageSegmenter','hair & silhouette')+'…')
   let m
@@ -47,6 +47,15 @@ export async function inspect(src,status,matched=null,enableAnime=true){
   const out=m.segment(small.canvas)
   mask=out.confidenceMasks[0].getAsFloat32Array().slice()
   hair=out.confidenceMasks[1]?.getAsFloat32Array().slice()
+  // Selfie multiclass channel 5 is "other/accessories". Preview only.
+  const other=out.confidenceMasks[5]?.getAsFloat32Array()
+  if(other){
+   accessorySuggestion=new Uint8Array(256*256)
+   for(let i=0;i<accessorySuggestion.length;i++){
+    const x=Math.floor((i%256+.5)*small.canvas.width/256),y=Math.floor(((i>>8)+.5)*small.canvas.height/256)
+    accessorySuggestion[i]=other[y*small.canvas.width+x]>.65?1:0
+   }
+  }
   const resize=arr=>{
    const result=new Uint8ClampedArray(w*h),W=small.canvas.width,H=small.canvas.height
    const map=small.createImageData(W,H)
@@ -59,7 +68,7 @@ export async function inspect(src,status,matched=null,enableAnime=true){
   mask=resize(mask);if(hair)hair=resize(hair)
   out.close()
  })
- if(matched)return {...matched,mask,hair}
+ if(matched)return {...matched,mask,hair,accessorySuggestion}
  if(body&&(body[11].x-body[12].x<.14||body[11].visibility<.35||body[12].visibility<.35))body=null
  const xy=i=>[body[i].x*w,body[i].y*h],mid=(a,b)=>a.map((v,i)=>(v+b[i])/2)
  let points=face?[mid(face[33],face[133]),mid(face[362],face[263]),mid(face[13],face[14])]:body?[xy(5),xy(2),mid(xy(9),xy(10))]:[]
@@ -70,7 +79,7 @@ export async function inspect(src,status,matched=null,enableAnime=true){
  points.forEach(p=>{p[0]=clamp(p[0],0,w);p[1]=clamp(p[1],0,h)})
  const eye=(a,b,c,e)=>face?[clamp(Math.abs(face[a][0]-face[b][0])/d,.32,.78),clamp(Math.abs(face[c][1]-face[e][1])/d,.10,.48)]:[.5,.2]
  const left=eye(33,133,159,145),right=eye(362,263,386,374)
- const result={points,mask,hair,info:(face?'Face detected':body?'Pose estimate':'Manual placement needed')+' · '+(body?'Shoulders detected':'Check shoulders'),fit:{lw:left[0],lh:left[1],rw:right[0],rh:right[1],mw:face?clamp(Math.abs(face[61][0]-face[291][0])/d,.28,.85):.49,open:.23,tilt:0,curve:.03,sway:1,length:1}}
+ const result={points,mask,hair,accessorySuggestion,info:(face?'Face detected':body?'Pose estimate':'Manual placement needed')+' · '+(body?'Shoulders detected':'Check shoulders'),fit:{lw:left[0],lh:left[1],rw:right[0],rh:right[1],mw:face?clamp(Math.abs(face[61][0]-face[291][0])/d,.28,.85):.49,open:.23,tilt:0,curve:.03,sway:1,length:1}}
  if(face){
   const lids=[
    [[33,246,161,160,159,158,157,173,133],[33,7,163,144,145,153,154,155,133]],
@@ -169,6 +178,7 @@ export async function forge(src,{points,fit:f,name,mask,hair,cut,art,strokes},sc
  cheeks:[L,R].map(([u,v])=>[u,v+d*.27]),eyes:[],strands:[],buns:{},
  mesh:{baseCell:Math.max(11,Math.round(h/94)),fine:{x0:Math.max(0,Math.floor(x-d)),x1:Math.min(w,Math.ceil(x+d)),y0:Math.max(0,Math.floor(y-.68*d)),y1:Math.min(h,Math.ceil(my+.6*d)),cell:Math.max(3,Math.round(d/40))},handCell:9,tasselCell:6,eyeBallCell:3,eyeCell:3,spriteCell:3},view:{padTop:.035,padSide:.04,gazeCenter:[x,y],irisTravel:d*(f.travel??.038)}}
  // Derive a conservative body lock from the newly fitted face, in rig units.
+ if(f.accessoryMask)rig.accessoryMask=f.accessoryMask
  if(f.guardProps)rig.guardProps=true
  for(const side of [-1,1])for(const j of [0,1,2]){
   const u=side*(j===0?.29:j===1?1.02:1.36)
