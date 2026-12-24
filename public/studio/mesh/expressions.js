@@ -122,6 +122,12 @@ export function perform(o,ctx){
   const timed=[0,2,3,5,6,8,9].includes(i)
   const lid=delay=>Math.max(0,Math.min(1.25,aperture+(controls[delay?'lidL':'lidR']||0)*weight))*(1-closed)*(timed?1:1-(1-blink(delay))*(controls.blink??1))
   o.eyeLOpen=lid(8);o.eyeROpen=lid(0)
+  // On small full-length faces, use the mesh curve for gentle squints.
+  // Reserve replacement lashes for closure or explicit per-eye edits.
+  if(rig.guardProps&&closed===0&&!controls.lidL&&!controls.lidR){
+   if(o.eyeLOpen>=.68)o.eyeLOpen=Math.max(1,o.eyeLOpen)
+   if(o.eyeROpen>=.68)o.eyeROpen=Math.max(1,o.eyeROpen)
+  }
   o.eyeSmile=o.eyeSmileL=i===2?closed:0
  }
  o.softJaw=!energy&&s.lips?i===2?1.78:i===1?1.29:i===6?1.34:1:0

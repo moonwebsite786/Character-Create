@@ -131,3 +131,7 @@ main.irisOpen section h2 button{font-size:12px;padding:8px}
 #poseOverlay{position:absolute;inset:0;z-index:5;width:100%;height:100%;cursor:crosshair;touch-action:none}
 #poseOverlay[hidden],#art.poseActive #pins{visibility:hidden;pointer-events:none}
 #poseStudio #poseWire{width:auto;margin:0 4px 0 0}
+#motionStyles{margin-top:12px;border-top:1px solid #504361;padding-top:10px}
+#motionStyles summary{cursor:pointer;font-weight:600}
+#motionStyles p,#motionStyles small{display:block;color:#cabfdb;font-size:12px;line-height:1.5;margin:7px 0}
+#motionStyles #tour{width:100%;background:#50396a}

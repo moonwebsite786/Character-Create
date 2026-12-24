@@ -678,6 +678,9 @@ async function begin(file,leo=false,draft=null){
   }
   if(obj.fit.basket)obj.fit.style??='Shy'
   obj.name=$('title').value=draft?.name||(giftMode?'Stella':leo?'Leo':(file.name||obj.name||'Portrait').replace(/\.[^.]*$/,'').slice(0,55))
+  const params=new URLSearchParams(location.search)
+  const requested=params.get('style')
+  poseStudio.profile(!draft&&!reuse&&(!known||!!requested)&&!leo,requested,params.has('tour'),obj.motionStyle)
   const corners=[[0,0],[w-1,0],[0,h-1],[w-1,h-1]]
   const solid=corners.every(([x,y])=>src.getImageData(x,y,1,1).data[3]>245)
   $('cut').disabled=!obj.mask
@@ -770,12 +773,13 @@ async function store(open){
     for(const key of ['cx','rx','dx'])if(Number.isFinite(z[key]))z[key]*=sx
     for(const key of ['cy','ry','dy'])if(Number.isFinite(z[key]))z[key]*=sy
    }
+   if(poseStudio.styleChanged)Object.assign(live,poseStudio.exportSettings)
    live.meshEdits=meshEdits
    if(poseStudio.dirty||Object.values(meshEdits).some(p=>p.length))live.softExpressions=true
    Object.assign(live,{name,...obj.tracking,personality:fit.style||live.personality,comfort:fit.comfort||live.comfort})
    Object.assign(extra,{live,liveSize:size,recovered:liveSource.recovered})
   }
-  await vault('put',{...extra,name,id,signature,print:printOf(src),w:src.canvas.width,h:src.canvas.height,updated:Date.now(),settings:{meshEdits,closedFile:src.pairFile,background:obj.background,tracking:obj.tracking,points,fit,cut,art:obj.art,strokes:obj.strokes,room:$('roomFile').checked},image:originalFile,blob:result},id)
+  await vault('put',{...extra,name,id,signature,print:printOf(src),w:src.canvas.width,h:src.canvas.height,updated:Date.now(),settings:{meshEdits,motionStyle:poseStudio.styleChanged?poseStudio.exportSettings:obj.motionStyle,closedFile:src.pairFile,background:obj.background,tracking:obj.tracking,points,fit,cut,art:obj.art,strokes:obj.strokes,room:$('roomFile').checked},image:originalFile,blob:result},id)
   if(liveSource){
    const live=extra.live,key='ts.mesh.project.'+id
    localStorage.setItem(key,JSON.stringify(live))
@@ -784,7 +788,7 @@ async function store(open){
   if(!liveSource){
    const key='ts.poses.v1.ts.mesh.project.'+id
    const saved=JSON.parse(localStorage.getItem(key)||'{}')
-   localStorage.setItem(key,JSON.stringify({...saved,meshEdits,...(poseStudio.dirty?{softExpressions:true}:{})}))
+   localStorage.setItem(key,JSON.stringify({...saved,...(poseStudio.styleChanged?poseStudio.exportSettings:{}),meshEdits,...(poseStudio.dirty?{softExpressions:true}:{})}))
   }
   poseStudio.saved()
   if(open)location.href='./?project='+encodeURIComponent(id)+(liveSource||poseStudio.active?'&expressions=1':'')+(poseStudio.active?'&pose='+encodeURIComponent(poseStudio.active):'')
@@ -1012,7 +1016,7 @@ view.onpointermove=e=>{if(stroke===e.pointerId)dab(e)}
 view.onlostpointercapture=()=>{stroke=null}
 
 const poseStudio=creatorPoses({
- get:()=>({player,pkg,src,transform,tracking,fit:obj?.fit}),
+ get:()=>({player,pkg,src,transform,tracking,fit:obj?.fit,obj,name:obj?.name}),
  prepare(){
   if(check)finishCheck()
   release();selectPart(-1);mode='Idle';player?.setExpression('neutral')
@@ -1040,6 +1044,7 @@ else if(new URLSearchParams(location.search).get('example')==='maple')begin(new 
 else if(new URLSearchParams(location.search).get('example')==='petal')begin(new File([await (await fetch('../assets/petal.png')).blob()],'Petal.png',{type:'image/png'}))
 else if(new URLSearchParams(location.search).get('example')==='mirei')begin(new File([await (await fetch('../assets/mirei.png')).blob()],'Mirei.png',{type:'image/png'}))
 else if(new URLSearchParams(location.search).get('example')==='tea')begin(new File([await (await fetch('../assets/tea.png')).blob()],'Roselle Starlight.png',{type:'image/png'}))
+else if(new URLSearchParams(location.search).get('example')==='architect')begin(new File([await (await fetch('../assets/architect.png')).blob()],'Architect.png',{type:'image/png'}))
 else if(new URLSearchParams(location.search).get('example')==='roselle')begin(new File([await (await fetch('../assets/roselle.png')).blob()],'Roselle.png',{type:'image/png'}))
 else if(new URLSearchParams(location.search).get('example')==='yuzu')begin(new File([await (await fetch('../assets/yuzu.png')).blob()],'Yuzu.png',{type:'image/png'}))
 else if(new URLSearchParams(location.search).get('example')==='amber')begin(new File([await (await fetch('../assets/amber.png')).blob()],'Amber.png',{type:'image/png'}))

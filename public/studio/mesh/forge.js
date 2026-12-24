@@ -168,6 +168,8 @@ export async function forge(src,{points,fit:f,name,mask,hair,cut,art,strokes},sc
  mouth:{cx:mx,cy:my,angle:a+f.tilt,halfLen:f.mw*d/2,bow:f.curve*d,area:{...E(mx,my,f.mw*d*.68,d*.28),angle:a+f.tilt}},
  cheeks:[L,R].map(([u,v])=>[u,v+d*.27]),eyes:[],strands:[],buns:{},
  mesh:{baseCell:Math.max(11,Math.round(h/94)),fine:{x0:Math.max(0,Math.floor(x-d)),x1:Math.min(w,Math.ceil(x+d)),y0:Math.max(0,Math.floor(y-.68*d)),y1:Math.min(h,Math.ceil(my+.6*d)),cell:Math.max(3,Math.round(d/40))},handCell:9,tasselCell:6,eyeBallCell:3,eyeCell:3,spriteCell:3},view:{padTop:.035,padSide:.04,gazeCenter:[x,y],irisTravel:d*(f.travel??.038)}}
+ // Derive a conservative body lock from the newly fitted face, in rig units.
+ if(f.guardProps)rig.guardProps=true
  for(const side of [-1,1])for(const j of [0,1,2]){
   const u=side*(j===0?.29:j===1?1.02:1.36)
   const nodes=[0,.33,.66,1].map(t=>{

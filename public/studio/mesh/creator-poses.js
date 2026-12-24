@@ -1,3 +1,4 @@
+import {stylePanel} from './style-library.js'
 import {gazeParameters} from './engine.js'
 import {cast,lengths,perform} from './expressions.js'
 
@@ -35,6 +36,20 @@ export function creatorPoses({get,prepare,save,changed}){
  overlay.id='poseOverlay';overlay.hidden=true;$('art').append(overlay)
  const ctx=overlay.getContext('2d')
  let edits={},prefs={},overrides={},state={},playing=false,start=0,drag,dirty=false,history={},future={},target,verts=[],frame=0
+ let touring=false,pending=false,styleChanged=false
+ const panel=stylePanel(ui,{
+  get,current:()=>prefs,
+  apply(data){
+   Object.assign(overrides,data);Object.assign(prefs,data)
+   styleChanged=true;state={};start=performance.now()
+   if(!pick.disabled){if(!name())choose(cast[0]);changed()}
+  },
+  tour(){if(touring){choose('');return}choose(cast[0],true)}
+ })
+ panelState(false)
+ function panelState(enabled){
+  for(const button of ui.querySelectorAll('#motionStyles button'))button.disabled=!enabled
+ }
  const name=()=>pick.value
  const pins=()=>edits[name()]||[]
  const stack=map=>map[name()]??=[]
@@ -52,7 +67,7 @@ export function creatorPoses({get,prepare,save,changed}){
  }
  function paint(){
   const {player,pkg,transform,src}=get()
-  if(!name()||!player||!transform)return
+  if(touring||!name()||!player||!transform)return
   const {rest,tris}=player.controlMesh(),{width:w,height:h}=pkg.rig.image
   const {s,x,y}=transform,W=overlay.clientWidth,H=overlay.clientHeight
   overlay.width=W;overlay.height=H
@@ -128,10 +143,11 @@ export function creatorPoses({get,prepare,save,changed}){
  $('poseTime').oninput=()=>{playing=false;$('posePercent').value=$('poseTime').value+'%';update()}
  $('poseWire').onchange=repaint
  $('poseBrush').oninput=()=>{$('brushPercent').value=$('poseBrush').value+'%';repaint()}
- function choose(n){
+ function choose(n,sequence=false){
+  touring=sequence;panel.tourLabel(touring)
   pick.value=n;playing=!!n;start=performance.now();drag=null;target=null;state={};verts=[]
-  overlay.hidden=$('poseTools').hidden=!n
-  $('art').classList.toggle('poseActive',!!n)
+  overlay.hidden=$('poseTools').hidden=!n||touring
+  $('art').classList.toggle('poseActive',!!n&&!touring)
   for(const button of $('test').children)button.classList.toggle('active',button.textContent===n)
   if(n)prepare()
   else {$('percent').value='100%';$('openness').value=100}
@@ -145,6 +161,12 @@ export function creatorPoses({get,prepare,save,changed}){
   if(!name())return false
   const {player,pkg}=get()
   const m=name(),seconds=prefs.emotionTime?.[m]||lengths[cast.indexOf(m)]
+  if(touring&&playing&&t>=start+seconds*1000){
+   const next=cast[(cast.indexOf(m)+1)%cast.length]
+   pick.value=next;start=t;state={}
+   for(const button of $('test').children)button.classList.toggle('active',button.textContent===next)
+   return true
+  }
   const age=playing?((t-start)/1000)%seconds:seconds*$('poseTime').value/100
   if(playing){$('poseTime').value=Math.round(100*age/seconds);$('posePercent').value=$('poseTime').value+'%'}
   const {tracking,fit}=get()
@@ -168,7 +190,13 @@ export function creatorPoses({get,prepare,save,changed}){
   return true
  }
  return {preview,repaint,exit,choose,
+  profile(auto,requested,play,stored){
+   if(stored&&!overrides.poseControls)Object.assign(overrides,stored)
+   panel.init(auto,requested);pending=play
+  },
+  get styleChanged(){return styleChanged},
   reset(draft){
+   panelState(false);pending=false;styleChanged=false
    exit();history={};future={};dirty=false
    const key='ts.poses.v1.ts.mesh.project.'+draft?.id
    let saved={}
@@ -194,7 +222,11 @@ export function creatorPoses({get,prepare,save,changed}){
   },
   ready(){
    prefs={energy:1,lips:true,physics:1,tears:1,flush:1,pinShoulders:true,...projectDefaults(get().fit),...overrides}
-   pick.disabled=false;target=null;repaint()
+   pick.disabled=false;panelState(true);target=null;repaint()
+   if(pending){
+    pending=false;choose(cast[0],true)
+    if(get().fit.guardProps&&$('closeup').textContent==='Face zoom')$('closeup').click()
+   }
   },
   get edits(){return edits},
   get exportSettings(){

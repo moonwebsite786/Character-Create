@@ -834,6 +834,18 @@ function Eo(e) {
       out[1]-=rise*(fresh?3.6+4.8*chest:3.9+3.6*chest)
       out[0]+=rise*dx*(fresh?.010:.009)*chest
     }
+    if(e.guardProps===true){
+      // Keep handheld props outside the face still. Allow extra space above
+      // the nearer eye for lashes and blend to the fixed torso below the lips.
+      const span=Math.max(1,eyeB.cx-eyeA.cx)
+      const u=(x-e.mouth.cx)/span,v=(y-e.mouth.cy)/span
+      const edge=Math.max(eyeA.cx-x,x-eyeB.cx)/span
+      const side=i(.31,.69,edge)*i(-.56,-.14,v)
+      const chin=i(.14,.43,v)*i(.16,.44,Math.abs(u))
+      const lock=Math.max(side,chin,i(.28,.72,v))
+      out[0]+=(x-out[0])*lock
+      out[1]+=(y-out[1])*lock
+    }
     return out
   }
   const R = e.hand, T = R?.elbow ?? [0, 0], U = R?.wrist ?? [0, 0], I = R?.knuckle ?? [0, 0], k = R?.contact ?? [0, 0], q = R?.forearmShare ?? 0;

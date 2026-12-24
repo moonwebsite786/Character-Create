@@ -132,10 +132,16 @@ export function fitAnime(src,base,scan,lipSeam){
  const [[x,y],[X,Y]]=points,d=X-x,angle=Math.atan2(Y-y,d)
  if(d<26||Math.abs(angle)>.70||eyes.some(e=>e.w/d<.2||e.w/d>.8))return
  let lips=mid(p[24],p[26]),width=p[26][0]-p[24][0]
- const smileBox=(mouth<.61||width<.17*d||Math.abs(p[27][1]-p[25][1])>.11*d)?smileRegion(src,...points):null
+ // Tiny illustrated lips can collapse both corner predictions onto one pixel.
+ // Preserve the high-confidence centre and use the eye line for the resting angle.
+ const tiny=width>=0&&width<.125*d&&mouth>.68&&eye>.8&&score>.75
+ const smileBox=!tiny&&(mouth<.61||width<.17*d||Math.abs(p[27][1]-p[25][1])>.11*d)?smileRegion(src,...points):null
  if(!smileBox&&(score<.62||mouth<.22||(mouth<.42&&eye<.82)))return
  let seam
- if(smileBox){
+ if(tiny){
+  width=.18*d
+  seam={slope:(Y-y)/d}
+ }else if(smileBox){
   const [l,t,r,b]=smileBox
   lips=[(l+r)*w/2,(t+b)*h/2]
   width=(r-l)*w*.82
